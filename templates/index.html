@@ -1,0 +1,1095 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Dog Breed Classifier</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: 'Poppins', sans-serif;
+            background: #111827;
+            min-height: 100vh;
+            padding: 20px;
+            position: relative;
+            overflow-x: hidden;
+        }
+
+        body::before {
+            content: '';
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: 
+                radial-gradient(circle at 20% 20%, rgba(79, 70, 229, 0.15) 0%, transparent 40%),
+                radial-gradient(circle at 80% 80%, rgba(147, 51, 234, 0.15) 0%, transparent 40%),
+                radial-gradient(circle at 50% 50%, rgba(16, 185, 129, 0.1) 0%, transparent 50%);
+            z-index: -1;
+            animation: gradientShift 15s ease infinite;
+        }
+
+        body::after {
+            content: '';
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: url("data:image/svg+xml,%3Csvg width='60' height='60' viewBox='0 0 60 60' xmlns='http://www.w3.org/2000/svg'%3E%3Cg fill='none' fill-rule='evenodd'%3E%3Cg fill='%239C92AC' fill-opacity='0.05'%3E%3Cpath d='M36 34v-4h-2v4h-4v2h4v4h2v-4h4v-2h-4zm0-30V0h-2v4h-4v2h4v4h2V6h4V4h-4zM6 34v-4H4v4H0v2h4v4h2v-4h4v-2H6zM6 4V0H4v4H0v2h4v4h2V6h4V4H6z'/%3E%3C/g%3E%3C/g%3E%3C/svg%3E") repeat;
+            z-index: -1;
+            opacity: 0.3;
+            animation: patternFloat 120s linear infinite;
+        }
+
+        @keyframes gradientShift {
+            0%, 100% { transform: rotate(0deg) scale(1); }
+            50% { transform: rotate(2deg) scale(1.05); }
+        }
+
+        @keyframes patternFloat {
+            0% { transform: translateY(0) translateX(0); }
+            50% { transform: translateY(-20px) translateX(20px); }
+            100% { transform: translateY(0) translateX(0); }
+        }
+
+        .container {
+            max-width: 1200px;
+            margin: 0 auto;
+        }
+
+        .header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            color: white;
+            margin-bottom: 30px;
+            flex-wrap: wrap;
+            gap: 20px;
+        }
+
+        .header-left h1 {
+            font-size: 2.5rem;
+            margin-bottom: 10px;
+        }
+
+        .header-left p {
+            font-size: 1.1rem;
+            opacity: 0.9;
+        }
+
+        .header-right {
+            display: flex;
+            align-items: center;
+            gap: 20px;
+        }
+
+        .user-info {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            background: rgba(255, 255, 255, 0.2);
+            padding: 10px 20px;
+            border-radius: 25px;
+            backdrop-filter: blur(10px);
+        }
+
+        .btn-logout {
+            background: rgba(255, 255, 255, 0.2);
+            color: white;
+            border: 2px solid rgba(255, 255, 255, 0.3);
+            padding: 10px 25px;
+            border-radius: 25px;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            backdrop-filter: blur(10px);
+            font-weight: 600;
+        }
+
+        .btn-logout:hover {
+            background: rgba(255, 255, 255, 0.3);
+            border-color: rgba(255, 255, 255, 0.5);
+        }
+
+        .card {
+            background: rgba(17, 24, 39, 0.7);
+            border-radius: 24px;
+            padding: 30px;
+            box-shadow: 0 25px 80px rgba(0, 0, 0, 0.3),
+                        0 0 20px rgba(79, 70, 229, 0.2),
+                        inset 0 0 0 1px rgba(255, 255, 255, 0.1);
+            backdrop-filter: blur(20px);
+            margin-bottom: 30px;
+            transform: translateY(20px);
+            opacity: 0;
+            animation: cardAppear 0.6s ease-out forwards;
+            position: relative;
+            overflow: hidden;
+        }
+
+        .card::before {
+            content: '';
+            position: absolute;
+            top: 0;
+            left: -100%;
+            width: 200%;
+            height: 100%;
+            background: linear-gradient(
+                90deg,
+                transparent,
+                rgba(255, 255, 255, 0.05),
+                transparent
+            );
+            transition: 0.5s;
+        }
+
+        .card:hover::before {
+            left: 100%;
+        }
+
+        @keyframes cardAppear {
+            to {
+                transform: translateY(0);
+                opacity: 1;
+            }
+        }
+
+        .upload-area {
+            border: 3px dashed rgba(79, 70, 229, 0.5);
+            border-radius: 20px;
+            padding: 60px 40px;
+            text-align: center;
+            cursor: pointer;
+            transition: all 0.4s cubic-bezier(0.4, 0, 0.2, 1);
+            background: rgba(255, 255, 255, 0.03);
+            position: relative;
+            overflow: hidden;
+            box-shadow: 0 0 30px rgba(79, 70, 229, 0.2);
+            animation: borderGlow 4s infinite;
+        }
+
+        .upload-area::before, .upload-area::after {
+            content: '';
+            position: absolute;
+            inset: -50%;
+            background: conic-gradient(
+                from 0deg at 50% 50%,
+                transparent,
+                rgba(79, 70, 229, 0.1),
+                rgba(124, 58, 237, 0.1),
+                transparent
+            );
+            animation: rotateGradient 8s linear infinite;
+            opacity: 0;
+            transition: opacity 0.4s ease;
+        }
+
+        .upload-area::after {
+            background: radial-gradient(
+                circle at 50% 50%, 
+                rgba(79, 70, 229, 0.1) 0%,
+                transparent 70%
+            );
+            animation: pulseGlow 3s ease-in-out infinite;
+        }
+
+        .upload-area:hover::before,
+        .upload-area:hover::after {
+            opacity: 1;
+        }
+
+        .upload-area:hover {
+            transform: translateY(-2px) scale(1.01);
+            border-color: rgba(124, 58, 237, 0.8);
+            box-shadow: 
+                0 0 40px rgba(79, 70, 229, 0.3),
+                0 0 60px rgba(124, 58, 237, 0.2),
+                0 0 100px rgba(79, 70, 229, 0.1);
+        }
+
+        .upload-area.dragover {
+            transform: scale(1.03);
+            border-color: rgba(124, 58, 237, 1);
+            box-shadow: 
+                0 0 50px rgba(79, 70, 229, 0.4),
+                0 0 80px rgba(124, 58, 237, 0.3),
+                0 0 120px rgba(79, 70, 229, 0.2);
+            animation: dragPulse 1s ease-in-out infinite;
+            background: rgba(255, 255, 255, 0.05);
+        }
+
+        @keyframes borderGlow {
+            0%, 100% { 
+                border-color: rgba(79, 70, 229, 0.5);
+                box-shadow: 0 0 30px rgba(79, 70, 229, 0.2);
+            }
+            50% { 
+                border-color: rgba(124, 58, 237, 0.8);
+                box-shadow: 0 0 50px rgba(124, 58, 237, 0.3);
+            }
+        }
+
+        @keyframes rotateGradient {
+            from { transform: rotate(0deg); }
+            to { transform: rotate(360deg); }
+        }
+
+        @keyframes pulseGlow {
+            0%, 100% { 
+                opacity: 0.3; 
+                transform: scale(1);
+            }
+            50% { 
+                opacity: 0.6; 
+                transform: scale(1.1);
+            }
+        }
+
+        @keyframes dragPulse {
+            0%, 100% { 
+                box-shadow: 
+                    0 0 50px rgba(79, 70, 229, 0.4),
+                    0 0 80px rgba(124, 58, 237, 0.3),
+                    0 0 120px rgba(79, 70, 229, 0.2);
+                background: rgba(255, 255, 255, 0.05);
+            }
+            50% { 
+                box-shadow: 
+                    0 0 70px rgba(79, 70, 229, 0.5),
+                    0 0 100px rgba(124, 58, 237, 0.4),
+                    0 0 140px rgba(79, 70, 229, 0.3);
+                background: rgba(255, 255, 255, 0.08);
+            }
+        }
+
+        .upload-area input {
+            display: none;
+        }
+
+        .upload-icon {
+            font-size: 5rem;
+            margin-bottom: 20px;
+            color: #818cf8;
+            position: relative;
+            z-index: 1;
+            animation: iconFloat 3s ease-in-out infinite;
+            text-shadow: 0 0 20px rgba(79, 70, 229, 0.5);
+        }
+
+        .upload-icon::after {
+            content: '📸';
+            position: absolute;
+            font-size: 2rem;
+            right: -15px;
+            bottom: 0;
+            opacity: 0.7;
+            animation: cameraFloat 3s ease-in-out infinite;
+            filter: blur(0.5px);
+        }
+
+        @keyframes iconFloat {
+            0%, 100% { 
+                transform: translateY(0) rotate(0deg); 
+                text-shadow: 0 0 20px rgba(79, 70, 229, 0.5);
+            }
+            50% { 
+                transform: translateY(-15px) rotate(5deg); 
+                text-shadow: 0 0 30px rgba(124, 58, 237, 0.7);
+            }
+        }
+
+        @keyframes cameraFloat {
+            0%, 100% { 
+                transform: translate(0, 0) rotate(0deg);
+                opacity: 0.7;
+            }
+            50% { 
+                transform: translate(-10px, -10px) rotate(-15deg);
+                opacity: 0.9;
+            }
+        }
+
+        .upload-text {
+            font-size: 1.3rem;
+            color: #e2e8f0;
+            margin-bottom: 10px;
+            font-weight: 600;
+            position: relative;
+            z-index: 1;
+            text-shadow: 0 0 10px rgba(79, 70, 229, 0.5);
+        }
+
+        .upload-subtext {
+            color: #94a3b8;
+            font-size: 0.95rem;
+            position: relative;
+            z-index: 1;
+        }
+
+        .controls {
+            display: flex;
+            gap: 15px;
+            align-items: center;
+            margin: 25px 0;
+            flex-wrap: wrap;
+        }
+
+        .control-group {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+
+        .control-group label {
+            font-weight: 500;
+            color: #333;
+        }
+
+        .control-group input[type="number"] {
+            width: 70px;
+            padding: 10px;
+            border: 2px solid #e0e0e0;
+            border-radius: 8px;
+            font-size: 1rem;
+            transition: all 0.3s ease;
+        }
+
+        .control-group input[type="number"]:focus {
+            outline: none;
+            border-color: #667eea;
+            box-shadow: 0 0 0 3px rgba(102, 126, 234, 0.1);
+        }
+
+        .control-group input[type="checkbox"] {
+            width: 20px;
+            height: 20px;
+            cursor: pointer;
+            accent-color: #667eea;
+        }
+
+        .btn {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            border: none;
+            padding: 14px 35px;
+            border-radius: 10px;
+            font-size: 1.05rem;
+            cursor: pointer;
+            transition: transform 0.2s ease, box-shadow 0.2s ease;
+            font-weight: 600;
+        }
+
+        .btn:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 10px 30px rgba(102, 126, 234, 0.4);
+        }
+
+        .btn:disabled {
+            opacity: 0.6;
+            cursor: not-allowed;
+            transform: none;
+        }
+
+        .preview-section {
+            margin-top: 30px;
+        }
+
+        .image-preview {
+            max-width: 100%;
+            border-radius: 15px;
+            margin-top: 20px;
+            box-shadow: 0 5px 20px rgba(0,0,0,0.1);
+        }
+
+        .results {
+            margin-top: 30px;
+        }
+
+        .result-item {
+            background: rgba(255, 255, 255, 0.03);
+            padding: 20px;
+            margin: 12px 0;
+            border-radius: 12px;
+            border-left: 5px solid #4f46e5;
+            transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            backdrop-filter: blur(10px);
+            box-shadow: 0 4px 20px rgba(0, 0, 0, 0.2);
+            transform: translateX(-20px);
+            opacity: 0;
+            animation: slideIn 0.5s ease-out forwards;
+        }
+
+        .result-item:hover {
+            transform: translateX(5px) translateY(-2px);
+            box-shadow: 0 8px 25px rgba(79, 70, 229, 0.3);
+            background: rgba(255, 255, 255, 0.05);
+        }
+
+        @keyframes slideIn {
+            to {
+                transform: translateX(0);
+                opacity: 1;
+            }
+        }
+
+        .result-item:nth-child(1) { animation-delay: 0.1s; }
+        .result-item:nth-child(2) { animation-delay: 0.2s; }
+        .result-item:nth-child(3) { animation-delay: 0.3s; }
+        .result-item:nth-child(4) { animation-delay: 0.4s; }
+        .result-item:nth-child(5) { animation-delay: 0.5s; }
+
+        .result-label {
+            font-size: 1.15rem;
+            font-weight: 600;
+            color: #e2e8f0;
+            text-shadow: 0 0 10px rgba(79, 70, 229, 0.3);
+        }
+
+        .result-prob {
+            font-size: 1.1rem;
+            color: #818cf8;
+            font-weight: 700;
+            text-shadow: 0 0 10px rgba(79, 70, 229, 0.5);
+        }
+
+        .progress-bar {
+            width: 100%;
+            height: 8px;
+            background: rgba(255, 255, 255, 0.1);
+            border-radius: 4px;
+            overflow: hidden;
+            margin-top: 12px;
+            box-shadow: inset 0 0 5px rgba(0, 0, 0, 0.2);
+            position: relative;
+        }
+
+        .progress-fill {
+            height: 100%;
+            background: linear-gradient(90deg, #4f46e5 0%, #7c3aed 50%, #4f46e5 100%);
+            transition: width 1s cubic-bezier(0.4, 0, 0.2, 1);
+            border-radius: 4px;
+            background-size: 200% 100%;
+            animation: gradientFlow 2s linear infinite;
+            position: relative;
+        }
+
+        .progress-fill::after {
+            content: '';
+            position: absolute;
+            top: 0;
+            left: 0;
+            right: 0;
+            bottom: 0;
+            background: linear-gradient(
+                90deg,
+                transparent 0%,
+                rgba(255, 255, 255, 0.2) 50%,
+                transparent 100%
+            );
+            animation: shimmer 1.5s infinite;
+        }
+
+        @keyframes gradientFlow {
+            0% { background-position: 100% 0; }
+            100% { background-position: -100% 0; }
+        }
+
+        @keyframes shimmer {
+            0% { transform: translateX(-100%); }
+            100% { transform: translateX(100%); }
+        }
+
+        .loading {
+            text-align: center;
+            padding: 30px;
+            color: #667eea;
+            font-size: 1.2rem;
+        }
+
+        .loading::after {
+            content: '';
+            display: inline-block;
+            width: 30px;
+            height: 30px;
+            border: 4px solid #f3f3f3;
+            border-top: 4px solid #667eea;
+            border-radius: 50%;
+            animation: spin 1s linear infinite;
+            margin-left: 15px;
+            vertical-align: middle;
+        }
+
+        @keyframes spin {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+
+        .error {
+            background: #ffebee;
+            color: #c62828;
+            padding: 20px;
+            border-radius: 12px;
+            margin: 20px 0;
+            border-left: 5px solid #c62828;
+        }
+
+        .model-info {
+            display: flex;
+            gap: 15px;
+            flex-wrap: wrap;
+            font-size: 0.9rem;
+            color: #666;
+            margin-bottom: 20px;
+        }
+
+        .model-info span {
+            background: rgba(255, 255, 255, 0.05);
+            padding: 8px 15px;
+            border-radius: 8px;
+            font-weight: 500;
+            color: #e2e8f0;
+            box-shadow: 0 2px 10px rgba(0, 0, 0, 0.1);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            backdrop-filter: blur(5px);
+            transition: all 0.3s ease;
+        }
+
+        .model-info span:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 4px 15px rgba(79, 70, 229, 0.2);
+            border-color: rgba(79, 70, 229, 0.3);
+        }
+
+        h2 {
+            color: #e2e8f0;
+            margin-bottom: 20px;
+            font-size: 1.5rem;
+            font-weight: 600;
+            text-shadow: 0 0 10px rgba(79, 70, 229, 0.3);
+            position: relative;
+            display: inline-block;
+        }
+
+        h2::after {
+            content: '';
+            position: absolute;
+            bottom: -5px;
+            left: 0;
+            width: 100%;
+            height: 2px;
+            background: linear-gradient(90deg, #4f46e5, transparent);
+            border-radius: 2px;
+        }
+
+        @media (max-width: 768px) {
+            .header-left h1 {
+                font-size: 2rem;
+            }
+
+            .header {
+                flex-direction: column;
+                text-align: center;
+            }
+
+            .card {
+                padding: 20px;
+            }
+
+            .upload-area {
+                padding: 40px 20px;
+            }
+
+            .controls {
+                flex-direction: column;
+                align-items: stretch;
+            }
+
+            .btn {
+                width: 100%;
+            }
+
+            .result-item {
+                flex-direction: column;
+                align-items: flex-start;
+            }
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="header">
+            <div class="header-left">
+                <h1>🐕 Dog Breed Classifier</h1>
+                <p>AI-powered breed identification</p>
+            </div>
+            <div class="header-right">
+                <div class="user-info">
+                    <span>👤</span>
+                    <span>Welcome, <strong id="username">User</strong></span>
+                </div>
+                <button class="btn-logout" onclick="logout()">Logout</button>
+            </div>
+        </div>
+
+        <div class="card">
+            <div id="model-info" class="model-info"></div>
+
+            <div class="upload-area" id="uploadArea">
+                <div class="upload-icon">📤</div>
+                <div class="upload-text">Drag & Drop an Image Here</div>
+                <div class="upload-subtext">or click to browse from your device</div>
+                <input type="file" id="imageInput" accept="image/*">
+            </div>
+
+            <div class="controls">
+                <div class="control-group">
+                    <label for="topK">Top Predictions:</label>
+                    <input type="number" id="topK" value="5" min="1" max="10">
+                </div>
+                <div class="control-group">
+                    <input type="checkbox" id="showGradcam" checked>
+                    <label for="showGradcam">Show Grad-CAM Visualization</label>
+                </div>
+                <button class="btn" id="predictBtn" disabled>🔍 Analyze Image</button>
+            </div>
+
+            <div id="preview"></div>
+        </div>
+
+        <div class="card" id="resultsCard" style="display: none;">
+            <h2>📊 Prediction Results</h2>
+            <div id="results"></div>
+        </div>
+
+        <div class="card" id="gradcamCard" style="display: none;">
+            <h2>🎨 Grad-CAM Visualization</h2>
+            <p style="color: #666; margin-bottom: 15px;">Heat map showing which regions the model focused on for classification</p>
+            <div id="gradcamPreview"></div>
+        </div>
+
+        <div class="card" id="chatCard">
+            <h2>🤖 Ask About The Breed</h2>
+            <div class="chat-container">
+                <div id="chatMessages" class="chat-messages"></div>
+                <div class="chat-input-container">
+                    <input type="text" id="chatInput" class="chat-input" placeholder="Ask a question about the predicted breed...">
+                    <button id="sendMessage" class="chat-send-btn">Send</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <style>
+        .chat-container {
+            background: rgba(255, 255, 255, 0.03);
+            border-radius: 12px;
+            padding: 20px;
+            margin-top: 15px;
+        }
+
+        .chat-messages {
+            max-height: 300px;
+            overflow-y: auto;
+            margin-bottom: 20px;
+            padding: 10px;
+        }
+
+        .chat-message {
+            margin: 10px 0;
+            padding: 12px;
+            border-radius: 10px;
+            animation: messageAppear 0.3s ease-out;
+            position: relative;
+            max-width: 85%;
+        }
+
+        .chat-message.user {
+            background: rgba(79, 70, 229, 0.1);
+            margin-left: auto;
+            border-bottom-right-radius: 4px;
+            color: #e2e8f0;
+        }
+
+        .chat-message.bot {
+            background: rgba(255, 255, 255, 0.05);
+            margin-right: auto;
+            border-bottom-left-radius: 4px;
+            color: #e2e8f0;
+        }
+
+        .chat-message::before {
+            content: '';
+            position: absolute;
+            bottom: 0;
+            width: 40px;
+            height: 20px;
+        }
+
+        .chat-message.user::before {
+            right: -10px;
+            background: radial-gradient(circle at top right, transparent 75%, rgba(79, 70, 229, 0.1) 75%);
+        }
+
+        .chat-message.bot::before {
+            left: -10px;
+            background: radial-gradient(circle at top left, transparent 75%, rgba(255, 255, 255, 0.05) 75%);
+        }
+
+        @keyframes messageAppear {
+            from {
+                transform: translateY(10px);
+                opacity: 0;
+            }
+            to {
+                transform: translateY(0);
+                opacity: 1;
+            }
+        }
+
+        .chat-input-container {
+            display: flex;
+            gap: 10px;
+        }
+
+        .chat-input {
+            flex: 1;
+            background: rgba(255, 255, 255, 0.05);
+            border: 2px solid rgba(79, 70, 229, 0.3);
+            padding: 12px;
+            border-radius: 8px;
+            color: #e2e8f0;
+            font-size: 1rem;
+            transition: all 0.3s ease;
+        }
+
+        .chat-input:focus {
+            outline: none;
+            border-color: rgba(124, 58, 237, 0.8);
+            box-shadow: 0 0 15px rgba(79, 70, 229, 0.2);
+            background: rgba(255, 255, 255, 0.08);
+        }
+
+        .chat-input::placeholder {
+            color: rgba(226, 232, 240, 0.5);
+        }
+
+        .chat-send-btn {
+            background: linear-gradient(135deg, #4f46e5 0%, #7c3aed 100%);
+            color: white;
+            border: none;
+            padding: 12px 25px;
+            border-radius: 8px;
+            cursor: pointer;
+            font-weight: 600;
+            transition: all 0.3s ease;
+        }
+
+        .chat-send-btn:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 5px 15px rgba(79, 70, 229, 0.3);
+        }
+
+        .chat-send-btn:active {
+            transform: translateY(0);
+        }
+
+        .chat-send-btn:disabled {
+            opacity: 0.6;
+            cursor: not-allowed;
+            transform: none;
+        }
+    </style>
+
+    <script>
+        const uploadArea = document.getElementById('uploadArea');
+        const imageInput = document.getElementById('imageInput');
+        const predictBtn = document.getElementById('predictBtn');
+        const preview = document.getElementById('preview');
+        const results = document.getElementById('results');
+        const resultsCard = document.getElementById('resultsCard');
+        const gradcamCard = document.getElementById('gradcamCard');
+        const gradcamPreview = document.getElementById('gradcamPreview');
+        const chatInput = document.getElementById('chatInput');
+        const sendMessageBtn = document.getElementById('sendMessage');
+        const chatMessages = document.getElementById('chatMessages');
+        const chatCard = document.getElementById('chatCard');
+        let currentImage = null;
+        let currentBreed = null;
+
+        // Load model info
+        fetch('/model_info', { credentials: 'same-origin' })
+            .then(res => {
+                if (!res.ok) {
+                    throw new Error(`HTTP error! status: ${res.status}`);
+                }
+                return res.json();
+            })
+            .then(data => {
+                const infoDiv = document.getElementById('model-info');
+                if (data.error) {
+                    infoDiv.innerHTML = `<span style="color: #c62828;">⚠️ ${data.error}</span>`;
+                    console.error('Model info error:', data.error);
+                } else {
+                    infoDiv.innerHTML = `
+                        <span>🤖 Model: ${data.model_name || 'Unknown'}</span>
+                        <span>⚙️ Framework: ${data.framework}</span>
+                        <span>💻 Device: ${data.device || 'CPU'}</span>
+                        <span>📐 Input Size: ${data.input_size.join('×')}</span>
+                    `;
+                }
+            })
+            .catch(err => {
+                console.error('Error loading model info:', err);
+                document.getElementById('model-info').innerHTML = '<span style="color: #c62828;">⚠️ Error loading model info. Check server logs.</span>';
+            });
+
+        // Logout function
+        function logout() {
+            window.location.href = '/logout';
+        }
+
+        // Upload area click
+        uploadArea.addEventListener('click', () => imageInput.click());
+
+        // Drag and drop handlers
+        ['dragenter', 'dragover'].forEach(eventName => {
+            uploadArea.addEventListener(eventName, (e) => {
+                e.preventDefault();
+                uploadArea.classList.add('dragover');
+            });
+        });
+
+        ['dragleave', 'drop'].forEach(eventName => {
+            uploadArea.addEventListener(eventName, (e) => {
+                e.preventDefault();
+                uploadArea.classList.remove('dragover');
+            });
+        });
+
+        uploadArea.addEventListener('drop', (e) => {
+            e.preventDefault();
+            const files = e.dataTransfer.files;
+            if (files.length > 0) {
+                handleFile(files[0]);
+            }
+        });
+
+        // File input change
+        imageInput.addEventListener('change', (e) => {
+            if (e.target.files.length > 0) {
+                handleFile(e.target.files[0]);
+            }
+        });
+
+        function handleFile(file) {
+            if (!file.type.startsWith('image/')) {
+                alert('Please select an image file');
+                return;
+            }
+
+            const reader = new FileReader();
+            reader.onload = (e) => {
+                currentImage = e.target.result;
+                preview.innerHTML = `<img src="${currentImage}" class="image-preview" alt="Preview">`;
+                predictBtn.disabled = false;
+                resultsCard.style.display = 'none';
+                gradcamCard.style.display = 'none';
+            };
+            reader.readAsDataURL(file);
+        }
+
+        // Helper function to convert data URL to blob
+        function dataURLtoBlob(dataurl) {
+            const arr = dataurl.split(',');
+            const mime = arr[0].match(/:(.*?);/)[1];
+            const bstr = atob(arr[1]);
+            let n = bstr.length;
+            const u8arr = new Uint8Array(n);
+            while (n--) {
+                u8arr[n] = bstr.charCodeAt(n);
+            }
+            return new Blob([u8arr], { type: mime });
+        }
+
+        // Predict button
+        predictBtn.addEventListener('click', async () => {
+            if (!currentImage) {
+                console.log('No image selected');
+                return;
+            }
+
+            console.log('Predict button clicked, starting analysis...');
+            predictBtn.disabled = true;
+            const originalText = predictBtn.innerHTML;
+            predictBtn.innerHTML = '<span class="loading">Analyzing</span>';
+
+            try {
+                console.log('Creating FormData...');
+                const formData = new FormData();
+                const blob = dataURLtoBlob(currentImage);
+                console.log('Blob created, size:', blob.size, 'bytes');
+                formData.append('image', blob, 'image.jpg');
+                formData.append('top_k', document.getElementById('topK').value);
+                formData.append('show_gradcam', document.getElementById('showGradcam').checked);
+                console.log('FormData created, sending request to /predict...');
+
+                // Add timeout to fetch request
+                const controller = new AbortController();
+                const timeoutId = setTimeout(() => controller.abort(), 60000); // 60 second timeout
+                
+                console.log('Sending POST request to /predict...');
+                const response = await fetch('/predict', {
+                    method: 'POST',
+                    body: formData,
+                    signal: controller.signal,
+                    credentials: 'same-origin'
+                });
+                
+                clearTimeout(timeoutId);
+                console.log('Response received, status:', response.status);
+
+                if (!response.ok) {
+                    const errorData = await response.json().catch(() => ({ error: 'Unknown error' }));
+                    throw new Error(errorData.error || `HTTP error! status: ${response.status}`);
+                }
+
+                console.log('Parsing JSON response...');
+                const data = await response.json();
+                console.log('Data received:', data);
+
+                // Display results with better formatting
+                results.innerHTML = data.predictions.map((p, idx) => `
+                    <div class="result-item">
+                        <div style="flex: 1;">
+                            <div class="result-label">
+                                ${idx + 1}. ${p.breed}
+                            </div>
+                            <div class="progress-bar">
+                                <div class="progress-fill" style="width: ${parseFloat(p.confidence)}%"></div>
+                            </div>
+                        </div>
+                        <div class="result-prob">${p.confidence}</div>
+                    </div>
+                `).join('');
+
+                resultsCard.style.display = 'block';
+
+                // Display Grad-CAM if available
+                if (data.gradcam_available) {
+            gradcamPreview.innerHTML = `<img src="${data.gradcam_image}" class="image-preview" alt="Grad-CAM">`;
+            gradcamCard.style.display = 'block';
+        } else if (data.gradcam_error) {
+            console.warn('Grad-CAM error:', data.gradcam_error);
+            gradcamCard.style.display = 'none';
+        } else {
+            gradcamCard.style.display = 'none';
+        }
+
+        // Add chat functionality
+        async function sendMessage() {
+            const message = chatInput.value.trim();
+            if (!message) return;
+
+            // Disable input and button while processing
+            chatInput.disabled = true;
+            sendMessageBtn.disabled = true;
+
+            // Add user message to chat
+            addMessage(message, 'user');
+            chatInput.value = '';
+
+            try {
+                const response = await fetch('/chat', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                    },
+                    body: JSON.stringify({
+                        message: message,
+                        breed: currentBreed
+                    }),
+                    credentials: 'same-origin'
+                });
+
+                if (!response.ok) {
+                    throw new Error('Chat request failed');
+                }
+
+                const data = await response.json();
+                
+                if (data.error) {
+                    throw new Error(data.error);
+                }
+
+                // Add bot response to chat
+                addMessage(data.response, 'bot');
+
+            } catch (error) {
+                console.error('Chat error:', error);
+                addMessage('Sorry, I encountered an error. Please try again.', 'bot');
+            } finally {
+                // Re-enable input and button
+                chatInput.disabled = false;
+                sendMessageBtn.disabled = false;
+                chatInput.focus();
+            }
+        }
+
+        function addMessage(message, type) {
+            const messageDiv = document.createElement('div');
+            messageDiv.classList.add('chat-message', type);
+            messageDiv.textContent = message;
+            chatMessages.appendChild(messageDiv);
+            messageDiv.scrollIntoView({ behavior: 'smooth', block: 'end' });
+        }
+
+        // Event listeners for chat
+        sendMessageBtn.addEventListener('click', sendMessage);
+        chatInput.addEventListener('keypress', (e) => {
+            if (e.key === 'Enter' && !e.shiftKey) {
+                e.preventDefault();
+                sendMessage();
+            }
+        });                // Scroll to results
+                resultsCard.scrollIntoView({ behavior: 'smooth', block: 'start' });
+
+                // Update current breed for chat context
+                if (data.predictions && data.predictions.length > 0) {
+                    currentBreed = data.predictions[0].breed;
+                    chatInput.placeholder = `Ask anything about ${currentBreed}...`;
+                    chatCard.style.display = 'block';
+                }
+
+            } catch (error) {
+                console.error('Prediction error:', error);
+                let errorMsg = error.message;
+                
+                if (error.name === 'AbortError') {
+                    errorMsg = 'Request timed out. The image might be too large or the server is taking too long.';
+                } else if (error.message.includes('fetch') || error.message.includes('Failed to fetch')) {
+                    errorMsg = 'Failed to connect to server. Make sure Flask is running on http://localhost:5000';
+                } else if (error.message) {
+                    errorMsg = error.message;
+                } else {
+                    errorMsg = 'An unknown error occurred. Check browser console (F12) for details.';
+                }
+                
+                results.innerHTML = `<div class="error">❌ Error: ${errorMsg}<br><small>Check browser console (F12) for more details</small></div>`;
+                resultsCard.style.display = 'block';
+            } finally {
+                predictBtn.disabled = false;
+                predictBtn.innerHTML = originalText;
+            }
+        });
+    </script>
+</body>
+</html>

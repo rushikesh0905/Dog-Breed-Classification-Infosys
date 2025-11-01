@@ -1,0 +1,66 @@
+# Python cache
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+
+# Virtual environment
+.venv/
+venv/
+ENV/
+env/
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+
+# OS files
+.DS_Store
+Thumbs.db
+
+# Model logs (keep actual model files)
+*.log
+# Uncomment to ignore large model files (optional):
+# *.pth
+# *.pt
+# *.h5
+# *.ckpt
+# *.pb
+# *.onnx
+
+# Data directories (uncomment if you don't want to track data)
+# data/
+# bad/
+# clean/
+
+# Uploads
+uploads/*.jpg
+uploads/*.png
+uploads/*.jpeg
+
+# Flask
+instance/
+.webassets-cache
+
+# Jupyter Notebook
+.ipynb_checkpoints
+
+# IDEs
+*.code-workspace
+
+# Environment variables
+.env
+.env.local
+
+# Temporary files
+*.tmp
+*.temp
+
+# Database
+*.db
+*.sqlite
+*.sqlite3
+

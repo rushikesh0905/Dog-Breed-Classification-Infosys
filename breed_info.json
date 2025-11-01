@@ -1,0 +1,127 @@
+{
+    "breed_info": {
+        "german_shepherd": {
+            "name": "German Shepherd",
+            "overview": "German Shepherds are intelligent, capable, and loyal dogs originally bred for herding. They are now popular as working dogs, especially in police and military roles, as well as devoted family companions.",
+            "characteristics": {
+                "height": "22-26 inches at shoulder",
+                "weight": "50-90 pounds",
+                "lifespan": "9-13 years",
+                "coat": "Double coat with medium-length outer layer",
+                "colors": "Various combinations of black, tan, red, and sable"
+            },
+            "temperament": {
+                "personality": [
+                    "Intelligent and trainable",
+                    "Loyal and devoted to family",
+                    "Alert and watchful",
+                    "Confident and courageous",
+                    "Sometimes aloof with strangers"
+                ],
+                "good_with": {
+                    "children": "Excellent with proper training",
+                    "other_dogs": "Generally good with proper socialization",
+                    "strangers": "Reserved but not aggressive"
+                }
+            },
+            "care_requirements": {
+                "exercise": {
+                    "level": "High",
+                    "requirements": [
+                        "At least 2 hours of daily exercise",
+                        "Mental stimulation through training",
+                        "Regular play sessions",
+                        "Enjoy agility and tracking activities"
+                    ]
+                },
+                "grooming": {
+                    "frequency": "Regular",
+                    "needs": [
+                        "Brush 2-3 times per week",
+                        "More frequent during shedding seasons",
+                        "Regular nail trimming",
+                        "Dental hygiene",
+                        "Occasional baths"
+                    ]
+                },
+                "training": {
+                    "trainability": "Highly trainable",
+                    "tips": [
+                        "Start training early",
+                        "Use positive reinforcement",
+                        "Be consistent and firm",
+                        "Provide mental challenges",
+                        "Early socialization is crucial"
+                    ]
+                }
+            },
+            "health": {
+                "major_concerns": [
+                    "Hip Dysplasia",
+                    "Elbow Dysplasia",
+                    "Bloat/Gastric Torsion",
+                    "Degenerative Myelopathy"
+                ],
+                "minor_concerns": [
+                    "Allergies",
+                    "Eye problems",
+                    "Von Willebrand's Disease",
+                    "Exocrine Pancreatic Insufficiency"
+                ],
+                "recommended_tests": [
+                    "Hip and elbow evaluations",
+                    "DNA test for Degenerative Myelopathy",
+                    "Eye examination",
+                    "Regular veterinary check-ups"
+                ]
+            },
+            "living_conditions": {
+                "suitable_for": [
+                    "Houses with yards",
+                    "Active families",
+                    "Experienced dog owners"
+                ],
+                "not_recommended_for": [
+                    "Apartment living",
+                    "Sedentary lifestyles",
+                    "Inexperienced dog owners"
+                ],
+                "climate_tolerance": {
+                    "cold": "Good tolerance",
+                    "heat": "Moderate tolerance"
+                }
+            },
+            "history": {
+                "origin": "Germany",
+                "original_purpose": "Herding sheep",
+                "development": "Developed in 1899 by Captain Max von Stephanitz",
+                "modern_roles": [
+                    "Police work",
+                    "Military service",
+                    "Search and rescue",
+                    "Guide dogs",
+                    "Family companions"
+                ]
+            }
+        }
+    },
+    "general_tips": {
+        "choosing_a_breed": [
+            "Consider your lifestyle and activity level",
+            "Think about your living space",
+            "Factor in grooming requirements",
+            "Consider experience level with dogs",
+            "Think about family situation"
+        ],
+        "common_questions": [
+            "What are the breed's exercise needs?",
+            "Are they good with children?",
+            "What health issues should I watch for?",
+            "How much grooming is required?",
+            "What training approach works best?",
+            "What's their typical lifespan?",
+            "Are they good for first-time owners?",
+            "How do they do with other pets?"
+        ]
+    }
+}
