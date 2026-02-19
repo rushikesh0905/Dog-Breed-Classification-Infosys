@@ -1,0 +1,70 @@
+{% extends 'base.html' %}
+
+{% block title %}Dog Marketplace - PawFinder{% endblock %}
+
+{% block content %}
+  <div class="container">
+    <header class="page-head">
+      <h1>Dog Marketplace</h1>
+      <p>Find your perfect companion from our curated selection</p>
+    </header>
+
+    <div class="grid">
+      {% for item in items %}
+      <div class="card" aria-label="{{ item.breed }} card">
+        <div class="card-thumb">
+          <img src="{{ item.image_url or '/static/placeholder_dog.svg' }}" alt="{{ item.breed }}">
+          <div class="pill-available">Available</div>
+        </div>
+
+        <div class="card-body">
+          <div>
+            <h3 class="card-title">{{ item.breed }}</h3>
+            <div class="meta-row">
+              <div class="price">{{ item.price_display or item.price_range or 'Contact for price' }}</div>
+            </div>
+            <div class="small-tags">
+              <div class="tag">{{ item.age or '6 months' }}</div>
+              <div class="tag">{{ item.breed_type or 'Pure Breed' }}</div>
+            </div>
+            <p class="desc">{{ item.overview | truncate(140) }}</p>
+          </div>
+
+          <div class="card-actions">
+            <button class="btn btn-add add-to-cart" data-breed="{{ item.breed }}" data-price="{{ item.price_display or item.price_range or '' }}">Add to cart</button>
+            <button class="btn btn-buy buy-now" data-breed="{{ item.breed }}" data-price="{{ item.price_display or item.price_range or '' }}">Buy Now</button>
+          </div>
+        </div>
+      </div>
+      {% endfor %}
+    </div>
+  </div>
+{% endblock %}
+
+{% block scripts %}
+  <script>
+    function updateHeaderCartCount(count){
+      const el = document.getElementById('cartCount') || document.querySelector('.cart-badge') || document.querySelector('.cart-count');
+      if(!el) return; el.textContent = count;
+    }
+
+    async function postAddToCart(breed, price){
+      try{
+        const res = await fetch('/add_to_cart', { method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify({breed, price}), credentials: 'same-origin' });
+        return await res.json();
+      }catch(e){ console.error('add_to_cart error', e); return {success:false}; }
+    }
+
+    document.addEventListener('click', (e)=>{
+      const t = e.target;
+      if(t.classList.contains('add-to-cart')){
+        const btn = t; const breed = btn.dataset.breed; const price = btn.dataset.price; btn.disabled = true; const orig = btn.textContent; btn.textContent = 'Adding...';
+        postAddToCart(breed, price).then(data=>{ if(data && data.success){ btn.textContent='Added ✓'; updateHeaderCartCount(data.cart_count); showNotification(`Added ${breed} to cart!`, 'success'); setTimeout(()=>{btn.textContent=orig; btn.disabled=false},1200);} else { btn.textContent=orig; btn.disabled=false; alert('Could not add to cart. Please log in.'); } });
+      }
+      if(t.classList.contains('buy-now')){
+        const btn = t; const breed = btn.dataset.breed; const price = btn.dataset.price; btn.disabled=true; btn.textContent='Processing...';
+        postAddToCart(breed, price).then(data=>{ if(data && data.success) { window.location.href = '/cart'; } else { alert('Could not proceed to buy. Please log in.'); btn.disabled=false; btn.textContent='Buy Now'; } });
+      }
+    });
+  </script>
+{% endblock %}

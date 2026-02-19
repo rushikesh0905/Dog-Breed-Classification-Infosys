@@ -1,0 +1,71 @@
+<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <title>Cart - PawFinder</title>
+  <style>body{font-family:Inter,system-ui,Arial,Helvetica,sans-serif;padding:30px;color:#111827;background:#ecfdf5} .container{max-width:1000px;margin:40px auto;padding:20px} h1{color:#064e3b} .card{background:#fff;padding:22px;border-radius:12px;box-shadow:0 8px 24px rgba(2,6,23,0.06)} .item{display:flex;align-items:center;gap:16px;padding:12px;border-radius:8px;border:1px solid #eef2f1;margin-bottom:12px} .item img{width:84px;height:64px;object-fit:cover;border-radius:8px}</style>
+</head>
+<body>
+  <div class="container">
+    <div class="card">
+      <h1>Your Cart</h1>
+      <div id="cartList">
+        {% if cart_items and cart_items|length > 0 %}
+          {% for it in cart_items %}
+            <div class="item" data-breed="{{ it.breed }}">
+              <img src="/static/placeholder_dog.jpg" alt="{{ it.breed }}">
+              <div style="flex:1">
+                <div style="font-weight:700">{{ it.breed }}</div>
+                <div style="color:#10b981">{{ it.price or 'Contact for price' }}</div>
+              </div>
+              <div>
+                <button class="remove-item" data-breed="{{ it.breed }}" style="background:none;border:none;color:#dc2626;cursor:pointer">Remove</button>
+              </div>
+            </div>
+          {% endfor %}
+        {% else %}
+          <p id="emptyMsg">Your cart is empty.</p>
+        {% endif %}
+      </div>
+
+      <div style="margin-top:18px;display:flex;gap:16px;align-items:center">
+        <button id="clearCart" style="background:#10b981;color:#fff;padding:10px 14px;border-radius:8px;border:none;cursor:pointer">Clear Cart</button>
+        <a href="/" style="margin-left:auto;padding:10px 14px;background:#059669;color:#fff;border-radius:8px;text-decoration:none">Continue shopping</a>
+        <button id="checkout" style="background:#065f46;color:#fff;padding:10px 14px;border-radius:8px;border:none;cursor:pointer">Proceed to Checkout</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    async function refreshCartCount(count){
+      const el = document.getElementById('cartCount') || document.querySelector('.cart-badge');
+      if(!el) return; el.textContent = count;
+    }
+
+    document.querySelectorAll('.remove-item').forEach(btn=>{
+      btn.addEventListener('click', async (e)=>{
+        const breed = btn.dataset.breed;
+        try{
+          const res = await fetch('/remove_from_cart', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({breed})});
+          const data = await res.json();
+          if(data && data.success){
+            // remove DOM node
+            const node = btn.closest('.item'); if(node) node.remove();
+            refreshCartCount(data.cart_count);
+            if((document.querySelectorAll('.item')||[]).length === 0){ document.getElementById('emptyMsg').style.display = 'block'; }
+          }
+        }catch(err){ console.error(err); alert('Failed to remove item'); }
+      });
+    });
+
+    document.getElementById('clearCart').addEventListener('click', async ()=>{
+      if(!confirm('Clear cart?')) return;
+      try{
+        const res = await fetch('/clear_cart', {method:'POST'});
+        const data = await res.json();
+        if(data && data.success){ document.getElementById('cartList').innerHTML = '<p id="emptyMsg">Your cart is empty.</p>'; refreshCartCount(0); }
+      }catch(err){ console.error(err); alert('Failed to clear cart'); }
+    });
+  </script>
+</body>
+</html>

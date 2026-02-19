@@ -1,0 +1,18 @@
+<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <title>Profile - PawFinder</title>
+  <link rel="stylesheet" href="/static/style.css">
+  <style>body{font-family:Inter,system-ui,Arial,Helvetica,sans-serif;padding:30px;color:#111827} .card{max-width:900px;margin:0 auto;background:#fff;padding:24px;border-radius:12px;box-shadow:0 8px 24px rgba(2,6,23,0.06)} h1{color:#064e3b}</style>
+</head>
+<body>
+  <div class="card">
+    <h1>Profile</h1>
+    <p><strong>Username:</strong> {{ username }}</p>
+    <p><strong>Full name:</strong> {{ full_name or 'N/A' }}</p>
+    <p><strong>Email:</strong> {{ email or 'N/A' }}</p>
+    <p><a href="/edit_profile">Edit profile</a> · <a href="/logout">Sign out</a></p>
+  </div>
+</body>
+</html>

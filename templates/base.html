@@ -1,0 +1,192 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}PawFinder{% endblock %}</title>
+  <link rel="stylesheet" href="/static/css/site.css">
+  {% block head %}{% endblock %}
+</head>
+<body>
+  <div class="header">
+    <div class="header-content">
+      <a href="/" class="logo">
+        <span class="logo-icon">🐾</span>
+        <span>PawFinder</span>
+      </a>
+
+      <ul class="nav-links">
+        <li><a href="/">Home</a></li>
+        <li><a href="/predict">Predict</a></li>
+        <li><a href="/chat_ui">Chat</a></li>
+        <li><a href="/marketplace">Marketplace</a></li>
+        <li><a href="/about">About</a></li>
+        <li><a href="/contact">Contact</a></li>
+      </ul>
+
+      <div class="header-right">
+        <div class="cart-icon" title="Cart">
+          🛒
+          <span class="cart-badge" id="cartCount">0</span>
+        </div>
+
+        <div class="user-profile" id="userProfile" tabindex="0" role="button" aria-haspopup="true" aria-expanded="false">
+          <div class="profile-avatar" id="userInitial">S</div>
+          <span class="profile-name" id="userName">sara</span>
+
+          <div class="profile-dropdown" id="profileDropdown" aria-label="Account menu">
+            <div class="dropdown-header">
+              <div class="dropdown-name" id="dropdownName">User</div>
+              <div class="dropdown-email" id="dropdownEmail">you@example.com</div>
+            </div>
+            <ul class="dropdown-list">
+              <li><a href="/profile" id="viewProfile">View Profile</a></li>
+              <li><a href="/edit_profile" id="editProfile">Edit Profile</a></li>
+              <li><a href="/orders" id="orders">Orders</a></li>
+              <li><a href="/history" id="history">History</a></li>
+              <li><a href="/cart" id="cartLink">Cart <span class="cart-count" id="cartCountInline">0</span></a></li>
+            </ul>
+            <div class="dropdown-footer">
+              <a href="/logout" id="signOut">Sign out</a>
+              <a href="#" class="danger" id="deleteAccount">Delete account</a>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Notification Container -->
+  <div id="notificationContainer" class="notification-container"></div>
+
+  <main>
+    {% block content %}{% endblock %}
+  </main>
+
+  <script>
+    // Small dropdown + session loader that pages can reuse
+    async function loadUserInfo() {
+      try {
+        const res = await fetch('/check_session');
+        const data = await res.json();
+        const username = data.username || 'User';
+        document.getElementById('userName').textContent = username;
+        document.getElementById('userInitial').textContent = username.charAt(0).toUpperCase();
+        const dropdownName = document.getElementById('dropdownName');
+        const dropdownEmail = document.getElementById('dropdownEmail');
+        if (dropdownName) dropdownName.textContent = data.full_name || username;
+        if (dropdownEmail) dropdownEmail.textContent = data.email || (username + '@example.com');
+        const cartCount = document.getElementById('cartCount'); if (cartCount) cartCount.textContent = (data.cart_count || 0);
+        const cartInline = document.getElementById('cartCountInline'); if (cartInline) cartInline.textContent = (data.cart_count || 0);
+      } catch (e) { console.error('loadUserInfo error', e); }
+    }
+
+    (function setupProfileDropdown(){
+      const profile = document.getElementById('userProfile');
+      const dropdown = document.getElementById('profileDropdown');
+      if (!profile || !dropdown) return;
+      function openDropdown(){ dropdown.classList.add('show'); profile.setAttribute('aria-expanded','true'); }
+      function closeDropdown(){ dropdown.classList.remove('show'); profile.setAttribute('aria-expanded','false'); }
+      profile.addEventListener('click', (e)=>{ e.stopPropagation(); dropdown.classList.contains('show') ? closeDropdown() : openDropdown(); });
+      profile.addEventListener('keydown', (e)=>{ if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); dropdown.classList.contains('show') ? closeDropdown() : openDropdown(); } });
+      dropdown.addEventListener('click', (e)=>{ e.stopPropagation(); });
+      document.addEventListener('click', (e)=>{ if (!profile.contains(e.target)) closeDropdown(); });
+      document.addEventListener('keydown', (e)=>{ if (e.key === 'Escape') closeDropdown(); });
+    })();
+
+    loadUserInfo();
+    
+    // Notification system
+    async function loadNotifications() {
+      try {
+        const res = await fetch('/get_notifications');
+        const data = await res.json();
+        if (data.notifications && data.notifications.length > 0) {
+          data.notifications.forEach(notification => {
+            showNotification(notification.message, notification.type);
+          });
+        }
+      } catch (e) {
+        console.error('loadNotifications error', e);
+      }
+    }
+
+    function showNotification(message, type = 'info') {
+      const container = document.getElementById('notificationContainer');
+      if (!container) return;
+
+      const notification = document.createElement('div');
+      notification.className = `notification ${type}`;
+      notification.innerHTML = `
+        <div class="notification-message">${message}</div>
+        <span class="notification-close" onclick="this.parentElement.remove()">×</span>
+      `;
+
+      container.appendChild(notification);
+      
+      // Show with animation
+      setTimeout(() => notification.classList.add('show'), 100);
+      
+      // Auto remove after 5 seconds
+      setTimeout(() => {
+        if (notification.parentElement) {
+          notification.classList.remove('show');
+          setTimeout(() => notification.remove(), 300);
+        }
+      }, 5000);
+    }
+
+    // Load notifications on page load
+    loadNotifications();
+  </script>
+
+  <script>
+    // Notification system
+    let notificationContainer = document.getElementById('notificationContainer');
+
+    function showNotification(message, type = 'info') {
+      const notification = document.createElement('div');
+      notification.className = `notification ${type}`;
+      notification.innerHTML = `
+        <span class="notification-close" onclick="this.parentElement.remove()">×</span>
+        <div class="notification-message">${message}</div>
+      `;
+      notificationContainer.appendChild(notification);
+
+      // Trigger animation
+      setTimeout(() => notification.classList.add('show'), 10);
+
+      // Auto remove after 5 seconds
+      setTimeout(() => {
+        notification.classList.remove('show');
+        setTimeout(() => notification.remove(), 300);
+      }, 5000);
+    }
+
+    // Load and display existing notifications
+    async function loadNotifications() {
+      try {
+        const res = await fetch('/get_notifications');
+        const data = await res.json();
+        data.notifications.forEach(notif => {
+          showNotification(notif.message, notif.type);
+        });
+        // Clear notifications after displaying
+        if (data.notifications.length > 0) {
+          fetch('/clear_notifications', { method: 'POST' });
+        }
+      } catch (e) {
+        console.error('loadNotifications error', e);
+      }
+    }
+
+    // Load notifications on page load
+    loadNotifications();
+
+    // Make showNotification globally available
+    window.showNotification = showNotification;
+  </script>
+
+  {% block scripts %}{% endblock %}
+</body>
+</html>

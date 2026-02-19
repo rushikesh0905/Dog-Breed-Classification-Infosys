@@ -17,7 +17,7 @@ import torch.nn as nn
 import torch.optim as optim
 from torch.utils.data import DataLoader
 from torchvision import datasets, transforms, models
-from torch.optim.lr_scheduler import ReduceLROnPlateau, StepLR
+from torch.optim.lr_scheduler import ReduceLROnPlateau, CosineAnnealingLR
 import time
 
 
@@ -26,28 +26,29 @@ class TrainConfig:
     train_dir: str
     val_dir: str
     output_dir: str
-    batch_size: int = 32
+    batch_size: int = 16  # Smaller batch size for better gradient estimates
     num_workers: int = 4
-    epochs: int = 30
-    learning_rate: float = 1e-3
+    epochs: int = 50  # More epochs for better training
+    learning_rate: float = 5e-4  # Slightly higher learning rate for EfficientNet
     weight_decay: float = 1e-4
     input_size: Tuple[int, int] = (224, 224)
     use_pretrained: bool = True
-    architecture: str = "resnet50"  # resnet50, resnet18, efficientnet_b4
+    architecture: str = "efficientnet_b4"  # Changed from resnet50 to efficientnet_b4 for better accuracy
 
 
 def build_transforms(size: Tuple[int, int]) -> Tuple[transforms.Compose, transforms.Compose]:
-    """Build training and validation transforms with data augmentation"""
+    """Build training and validation transforms with ADVANCED data augmentation"""
     train_tf = transforms.Compose([
         transforms.Resize(256),
-        transforms.RandomResizedCrop(size, scale=(0.7, 1.0), antialias=True),
+        transforms.RandomResizedCrop(size, scale=(0.6, 1.0), antialias=True),  # More aggressive cropping
         transforms.RandomHorizontalFlip(p=0.5),
-        transforms.RandomRotation(15),
-        transforms.ColorJitter(brightness=0.2, contrast=0.2, saturation=0.2, hue=0.1),
-        transforms.RandomAffine(degrees=0, translate=(0.1, 0.1)),
+        transforms.RandomRotation(20),  # Increased rotation
+        transforms.ColorJitter(brightness=0.3, contrast=0.3, saturation=0.3, hue=0.15),  # More color variation
+        transforms.RandomAffine(degrees=0, translate=(0.15, 0.15), scale=(0.9, 1.1)),  # More affine transforms
+        transforms.GaussianBlur(kernel_size=3, sigma=(0.1, 2.0)),  # Add blur augmentation
         transforms.ToTensor(),
         transforms.Normalize(mean=[0.485, 0.456, 0.406], std=[0.229, 0.224, 0.225]),
-        transforms.RandomErasing(p=0.1),  # Random erasing for better generalization
+        transforms.RandomErasing(p=0.2, scale=(0.02, 0.2)),  # More aggressive random erasing
     ])
     
     val_tf = transforms.Compose([
@@ -232,10 +233,10 @@ def train(cfg: TrainConfig):
     # Build model
     model = build_model(cfg.architecture, len(class_names), cfg.use_pretrained).to(device)
     
-    # Setup optimizer and scheduler
+    # Setup optimizer and scheduler - IMPROVED for better convergence
     optimizer = optim.AdamW(model.parameters(), lr=cfg.learning_rate, weight_decay=cfg.weight_decay)
-    scheduler = ReduceLROnPlateau(optimizer, mode='max', factor=0.5, patience=5, verbose=True)
-    criterion = nn.CrossEntropyLoss()
+    scheduler = CosineAnnealingLR(optimizer, T_max=cfg.epochs, eta_min=1e-6)  # Better scheduler for deep networks
+    criterion = nn.CrossEntropyLoss(label_smoothing=0.1)  # Label smoothing for better generalization
     
     # Mixed precision training
     scaler = None
@@ -269,7 +270,7 @@ def train(cfg: TrainConfig):
         val_loss, val_acc = validate(model, val_loader, criterion, device)
         
         # Update learning rate
-        scheduler.step(val_acc)
+        scheduler.step()  # CosineAnnealingLR steps every epoch
         current_lr = optimizer.param_groups[0]['lr']
         
         epoch_time = time.time() - start_time

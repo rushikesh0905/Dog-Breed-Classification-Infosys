@@ -1,0 +1,201 @@
+{% extends 'base.html' %}
+
+{% block title %}Predict Breed - PawFinder{% endblock %}
+
+{% block content %}
+  <div class="main-container">
+    <div class="page-header">
+      <h1 class="page-title">Dog Breed Prediction</h1>
+      <p class="page-subtitle">Upload a photo of your dog and let our AI identify the breed with detailed information</p>
+    </div>
+
+    <div class="upload-section">
+      <div class="upload-card">
+        <div class="upload-area" id="uploadArea">
+          <div class="upload-icon">📷</div>
+          <h3>Upload Dog Image</h3>
+          <p>Drag & drop or click to select an image</p>
+          <input type="file" id="imageInput" accept="image/*" style="display:none">
+          <button class="upload-btn" onclick="document.getElementById('imageInput').click()">
+            Choose Image
+          </button>
+        </div>
+        <div class="preview-area" id="previewArea" style="display:none">
+          <img id="previewImage" src="" alt="preview">
+          <button class="analyze-btn" id="analyzeBtn">Analyze Image</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="loading" id="loadingState">
+      <div class="spinner"></div>
+      <p class="loading-text">Analyzing your dog's image...</p>
+    </div>
+
+    <div class="results-section" id="resultsSection">
+      <div class="prediction-result">
+        <div class="result-header">
+          <div style="display:flex;align-items:center;gap:18px;">
+            <img id="resultImage" src="/static/placeholder_dog.svg" alt="uploaded" style="height:72px;width:72px;border-radius:10px;object-fit:cover;box-shadow:0 6px 18px rgba(2,6,23,0.08);">
+            <div>
+              <div class="result-breed-name" id="topBreed">Golden Retriever</div>
+              <div class="result-confidence" id="topConfidence">🔍 Confidence: 92.5%</div>
+            </div>
+          </div>
+        </div>
+
+        <div class="breed-info-container">
+          <div class="info-section">
+            <div class="info-icon">ℹ️</div>
+            <div class="info-content">
+              <h3>Description</h3>
+              <p id="breedDescription">Loading description...</p>
+            </div>
+          </div>
+
+          <div class="info-section">
+            <div class="info-icon">❤️</div>
+            <div class="info-content">
+              <h3>Temperament</h3>
+              <p id="breedTemperament">Loading temperament...</p>
+            </div>
+          </div>
+
+          <div class="info-section">
+            <div class="info-icon">💰</div>
+            <div class="info-content">
+              <h3>Average Price</h3>
+              <p id="breedPrice">Loading price...</p>
+            </div>
+          </div>
+
+          <div class="info-section">
+            <div class="info-icon">💡</div>
+            <div class="info-content">
+              <h3>Care Tips</h3>
+              <p id="breedCareTips">Loading care tips...</p>
+            </div>
+          </div>
+        </div>
+
+        <h3 style="margin-top: 40px; margin-bottom: 20px; color: #374151; font-weight: 600; border-top: 1px solid #e5e7eb; padding-top: 30px;">Top Predictions:</h3>
+        <ul class="prediction-list" id="predictionsList"></ul>
+      </div>
+    </div>
+  </div>
+{% endblock %}
+
+{% block scripts %}
+  <script>
+    // Handle image upload
+    document.getElementById('imageInput').addEventListener('change', (e) => {
+      const file = e.target.files[0];
+      if (!file) return;
+
+      const reader = new FileReader();
+      reader.onload = (e) => {
+        document.getElementById('previewImage').src = e.target.result;
+        document.getElementById('uploadArea').style.display = 'none';
+        document.getElementById('previewArea').style.display = 'block';
+      };
+      reader.readAsDataURL(file);
+    });
+
+    // Handle drag and drop
+    const uploadArea = document.getElementById('uploadArea');
+    uploadArea.addEventListener('dragover', (e) => {
+      e.preventDefault();
+      uploadArea.classList.add('dragover');
+    });
+    uploadArea.addEventListener('dragleave', () => {
+      uploadArea.classList.remove('dragover');
+    });
+    uploadArea.addEventListener('drop', (e) => {
+      e.preventDefault();
+      uploadArea.classList.remove('dragover');
+      const files = e.dataTransfer.files;
+      if (files.length > 0) {
+        document.getElementById('imageInput').files = files;
+        document.getElementById('imageInput').dispatchEvent(new Event('change'));
+      }
+    });
+
+    // Analyze button
+    document.getElementById('analyzeBtn').addEventListener('click', async () => {
+      const file = document.getElementById('imageInput').files[0];
+      if (!file) return;
+
+      document.getElementById('loadingState').classList.add('show');
+      document.getElementById('resultsSection').classList.remove('show');
+
+      try {
+        const formData = new FormData();
+        formData.append('image', file);
+
+        const response = await fetch('/predict', { method: 'POST', body: formData });
+        const data = await response.json();
+
+        if (data.success) {
+          displayResults(data);
+        } else {
+          // Show error message in the UI instead of popup
+          showErrorMessage(data.error || 'Failed to process image');
+        }
+      } catch (error) {
+        console.error('Error:', error);
+        showErrorMessage('Error uploading image. Please try again.');
+      } finally {
+        document.getElementById('loadingState').classList.remove('show');
+      }
+    });
+
+    function showErrorMessage(message) {
+      // Show error in the results section instead of popup
+      document.getElementById('topBreed').textContent = 'Error';
+      document.getElementById('topConfidence').textContent = '❌ Failed';
+      document.getElementById('breedDescription').textContent = message;
+      document.getElementById('breedTemperament').textContent = 'Please try uploading a different image.';
+      document.getElementById('breedPrice').textContent = '';
+      document.getElementById('breedCareTips').textContent = '';
+
+      const predictionsList = document.getElementById('predictionsList');
+      predictionsList.innerHTML = '';
+
+      document.getElementById('resultsSection').classList.add('show');
+    }
+
+    function displayResults(data) {
+      // Handle errors
+      if (!data.success) {
+        showErrorMessage(data.error || 'Failed to process image');
+        return;
+      }
+
+      // Normal predictions
+      const topPrediction = data.top_prediction;
+      document.getElementById('topBreed').textContent = topPrediction.breed;
+      document.getElementById('topConfidence').textContent = `🔍 Confidence: ${topPrediction.confidence}`;
+
+      document.getElementById('breedDescription').textContent = topPrediction.overview || 'No description available';
+      document.getElementById('breedTemperament').textContent = topPrediction.temperament || 'Information not available';
+      document.getElementById('breedPrice').textContent = topPrediction.price_range || 'Price range not available';
+      document.getElementById('breedCareTips').textContent = topPrediction.care_tips || 'Care information not available';
+
+      const predictionsList = document.getElementById('predictionsList');
+      predictionsList.innerHTML = '';
+
+      data.predictions.forEach((pred, index) => {
+        const item = document.createElement('li');
+        item.className = 'prediction-item';
+        const confidence = parseInt(pred.confidence);
+        item.innerHTML = `
+          <span class="breed-label">${index + 1}. ${pred.breed}</span>
+          <div class="confidence-bar"><div class="confidence-fill" style="width: ${confidence}%"></div></div>
+          <span class="confidence-value">${pred.confidence}</span>`;
+        predictionsList.appendChild(item);
+      });
+
+      document.getElementById('resultsSection').classList.add('show');
+    }
+  </script>
+{% endblock %}

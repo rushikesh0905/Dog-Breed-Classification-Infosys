@@ -37,14 +37,45 @@ def try_clipboard_image() -> Optional[Image.Image]:
         return None
 
 
+def enhance_image_for_prediction(img: Image.Image) -> Image.Image:
+    """
+    Enhance image quality for better model predictions.
+    Applies basic image processing to improve clarity and contrast.
+    """
+    import numpy as np
+    from PIL import ImageEnhance, ImageFilter
+    
+    # Convert to RGB if not already
+    if img.mode != 'RGB':
+        img = img.convert('RGB')
+    
+    # Enhance contrast
+    enhancer = ImageEnhance.Contrast(img)
+    img = enhancer.enhance(1.2)
+    
+    # Enhance sharpness
+    enhancer = ImageEnhance.Sharpness(img)
+    img = enhancer.enhance(1.1)
+    
+    # Enhance brightness slightly
+    enhancer = ImageEnhance.Brightness(img)
+    img = enhancer.enhance(1.05)
+    
+    return img
+
+
 def preprocess_for_keras(img: Image.Image, size: Tuple[int, int] = (224, 224)) -> np.ndarray:
     """
     Resize image, convert to array [H, W, C] float32 and apply ImageNet-style preprocessing.
+    Enhanced with image quality improvements.
     """
     import numpy as _np
     import tensorflow as tf  # noqa: F401
     from tensorflow.keras.applications.resnet50 import preprocess_input
 
+    # Enhance image quality first
+    img = enhance_image_for_prediction(img)
+    
     img_resized = img.resize(size, Image.BILINEAR)
     arr = _np.asarray(img_resized, dtype=_np.float32)
     # Scale to [0,1], then to expected range for preprocess_input
@@ -55,8 +86,12 @@ def preprocess_for_keras(img: Image.Image, size: Tuple[int, int] = (224, 224)) -
 def preprocess_for_torch(img: Image.Image, size: Tuple[int, int] = (224, 224)):
     """
     Returns a torch.FloatTensor normalized with ImageNet stats, shape [1, 3, H, W].
+    Enhanced with image quality improvements.
     """
     from torchvision import transforms
+
+    # Enhance image quality first
+    img = enhance_image_for_prediction(img)
 
     transform = transforms.Compose([
         transforms.Resize(size),
@@ -110,10 +145,30 @@ def draw_gradcam_on_image(
     return Image.fromarray(overlaid)
 
 
+def calibrate_confidence(confidence: float, method: str = 'temperature') -> float:
+    """
+    Calibrate confidence scores to be more accurate.
+    Applies temperature scaling or other calibration methods.
+    """
+    if method == 'temperature':
+        # Temperature scaling - reduce overconfidence
+        temperature = 1.5  # Adjust based on model calibration needs
+        calibrated = 1.0 / (1.0 + np.exp(-(confidence - 0.5) / temperature))
+        return min(calibrated, 0.99)  # Cap at 99%
+    elif method == 'power':
+        # Power scaling for underconfident models
+        power = 0.8
+        return min(confidence ** power, 0.99)
+    else:
+        return confidence
+
+
 def process_prediction(predictions, labels_map, threshold=0.70):
     """
     Process predictions and return breed names and confidence values.
     Returns confidence as float (0-100) for percentage display.
+    Only returns predictions above the threshold.
+    Applies confidence calibration for better accuracy.
     """
     breed_names = []
     confidences = []
@@ -121,6 +176,13 @@ def process_prediction(predictions, labels_map, threshold=0.70):
     for breed_name, conf in predictions:
         # Ensure conf is a float
         conf_float = float(conf) if not isinstance(conf, float) else conf
+        
+        # Apply confidence calibration
+        conf_float = calibrate_confidence(conf_float)
+        
+        # Skip predictions below threshold
+        if conf_float < threshold:
+            continue
         
         # Format the breed name for display
         display_name = breed_name.replace('_', ' ').title()

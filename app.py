@@ -8,6 +8,7 @@ import io
 from werkzeug.utils import secure_filename
 from functools import wraps
 from datetime import datetime
+import time
 
 from utils import (
     load_image,
@@ -22,8 +23,23 @@ from model_loader import (
 )
 from gradcam_tf import gradcam_heatmap_keras
 from gradcam_torch import gradcam_heatmap_torch
+from chatbot import generate_chat_response
+
+def add_notification(message, type='info'):
+    """Add a notification to the session"""
+    if 'notifications' not in session:
+        session['notifications'] = []
+    session['notifications'].append({
+        'message': message,
+        'type': type,
+        'timestamp': datetime.now().isoformat()
+    })
+    session.modified = True
 
 app = Flask(__name__)
+# During development, enable template auto-reload so HTML changes appear without restarting
+app.config['TEMPLATES_AUTO_RELOAD'] = True
+app.jinja_env.auto_reload = True
 
 # Security and upload configurations
 app.config.update(
@@ -35,6 +51,10 @@ app.config.update(
     SESSION_COOKIE_SAMESITE='Lax',  # CSRF protection
     PERMANENT_SESSION_LIFETIME=1800  # 30 minutes
 )
+# Allow insecure cookies for local development (HTTP). In production, set FLASK_ENV=production
+if os.environ.get('FLASK_ENV', 'development').lower() != 'production':
+    app.config['SESSION_COOKIE_SECURE'] = False
+    print("[CONFIG] Running in development mode - SESSION_COOKIE_SECURE disabled for localhost HTTP")
 # Load breed information database
 breed_info_path = os.path.join(os.path.dirname(__file__), 'breed_info.json')
 try:
@@ -55,6 +75,13 @@ USERS = {
     'admin': 'admin123',
     'user': 'user123',
     'demo': 'demo123'
+}
+
+# Additional user metadata for demo purposes
+USERS_INFO = {
+    'admin': {'email': 'admin@pawfinder.test', 'cart_count': 0, 'full_name': 'Administrator'},
+    'user': {'email': 'user@pawfinder.test', 'cart_count': 1, 'full_name': 'Regular User'},
+    'demo': {'email': 'demo@pawfinder.test', 'cart_count': 0, 'full_name': 'Demo User'},
 }
 
 # Login required decorator
@@ -109,18 +136,12 @@ def handle_options():
 BASE_DIR = os.path.dirname(__file__)
 MODELS_DIR = os.path.join(BASE_DIR, 'models')
 DEFAULT_MODEL_PATHS = [
-    os.path.join(MODELS_DIR, "dog_cnn.pth"),  # prefer TorchScript (most robust)
-    os.path.join(MODELS_DIR, "best_state_dict.pth"),  # fallback to state_dict
+    os.path.join(MODELS_DIR, "best_state_dict.pth"),  # prefer state_dict (most robust)
+    os.path.join(MODELS_DIR, "dog_cnn.pth"),          # TorchScript export (may be version-sensitive)
+    os.path.join(MODELS_DIR, "dog_cnn.h5"),           # optional Keras model if present
 ]
 DEFAULT_LABELS_PATH = os.path.join(MODELS_DIR, "labels.json")
 DEFAULT_INPUT_SIZE = (224, 224)
-
-# Print model paths for debugging
-print("\nDEBUG: Model Configuration")
-print(f"BASE_DIR: {BASE_DIR}")
-print(f"MODELS_DIR: {MODELS_DIR}")
-for path in DEFAULT_MODEL_PATHS:
-    print(f"Checking model path: {path} (exists: {os.path.exists(path)})")
 
 # Global model cache
 _loaded_model_cache = None
@@ -206,6 +227,10 @@ def login():
         if username in USERS and USERS[username] == password:
             session['logged_in'] = True
             session['username'] = username
+            # Also store some lightweight info in session for quick access
+            user_meta = USERS_INFO.get(username, {})
+            session['email'] = user_meta.get('email')
+            session['full_name'] = user_meta.get('full_name')
             return jsonify({'success': True, 'message': 'Login successful', 'redirect': url_for('index')})
         else:
             return jsonify({'success': False, 'message': 'Invalid username or password'}), 401
@@ -213,10 +238,35 @@ def login():
     return render_template('login.html')
 
 
+@app.route('/register', methods=['POST'])
+def register():
+    username = request.form.get('username')
+    password = request.form.get('password')
+    email = request.form.get('email')
+    full_name = request.form.get('full_name')
+    
+    if not username or not password:
+        return jsonify({'success': False, 'message': 'Username and password are required'}), 400
+    
+    if username in USERS:
+        return jsonify({'success': False, 'message': 'Username already exists'}), 409
+    
+    # Add new user
+    USERS[username] = password
+    USERS_INFO[username] = {
+        'email': email or f'{username}@pawfinder.test',
+        'full_name': full_name or username,
+        'cart_count': 0
+    }
+    
+    return jsonify({'success': True, 'message': 'Account created successfully'})
+
+
 @app.route('/logout')
 def logout():
     session.pop('logged_in', None)
     session.pop('username', None)
+    session.pop('notifications', None)
     return redirect(url_for('login'))
 
 
@@ -232,13 +282,20 @@ def check_session():
     print(f"\n=== CHECK SESSION ===")
     print(f"Logged in: {session.get('logged_in', False)}")
     print(f"Username: {session.get('username', 'None')}")
+    username = session.get('username', None)
+    user_info = USERS_INFO.get(username, {}) if username else {}
+    # use session cart if available
+    cart = session.get('cart', [])
+    cart_count = len(cart)
     return jsonify({
         'logged_in': session.get('logged_in', False),
-        'username': session.get('username', None)
+        'username': username,
+        'email': session.get('email') or user_info.get('email', None),
+        'full_name': session.get('full_name') or user_info.get('full_name', None),
+        'cart_count': cart_count
     })
 
 @app.route('/predict', methods=['POST'])
-@login_required
 def predict():
     try:
         print("\n=== PREDICT ENDPOINT ===")
@@ -270,16 +327,18 @@ def predict():
         print(f"Content type: {file.content_type}")
         
         try:
-            # Save file temporarily for debugging if needed
-            temp_path = os.path.join(app.config['UPLOAD_FOLDER'], secure_filename(file.filename))
-            file.save(temp_path)
-            print(f"Saved temporary file to {temp_path}")
-            
+            # Save file to uploads with a unique name so we can return a URL for the result
+            filename = secure_filename(file.filename)
+            basename, ext = os.path.splitext(filename)
+            unique_name = f"{basename}_{int(time.time())}{ext}"
+            save_path = os.path.join(app.config['UPLOAD_FOLDER'], unique_name)
+            file.save(save_path)
+            print(f"Saved uploaded file to {save_path}")
+
             # Open and process image
-            img = Image.open(temp_path).convert('RGB')
+            img = Image.open(save_path).convert('RGB')
             print(f"Successfully opened image: {img.size}")
-            os.remove(temp_path)  # Clean up
-            
+
         except Exception as img_err:
             print(f"Error processing image: {str(img_err)}")
             return jsonify({
@@ -313,7 +372,7 @@ def predict():
         breed_names, confidences = process_prediction(
             predictions,
             loaded.labels,
-            threshold=0.0  # Set threshold to 0 to show all predictions
+            threshold=0.0  # Keep threshold low to show all predictions initially
         )
         
         print(f"[PREDICT] Processed {len(breed_names)} breeds")
@@ -324,29 +383,56 @@ def predict():
                 'details': 'Failed to process model predictions'
             }), 500
         
+        # Check if top prediction has sufficient confidence
+        min_confidence_threshold = 0.0  # Always show predictions, no minimum threshold
+        top_confidence = confidences[0] if confidences else 0
+
+        # Always show predictions - no low confidence blocking
         # Format results for frontend
         predictions_list = []
         for breed, conf in zip(breed_names, confidences):
             breed_key = breed.lower().replace(' ', '_')
             breed_info = BREED_INFO.get('breed_info', {}).get(breed_key, {})
-            
+            # Fallbacks for missing metadata
+            overview = breed_info.get('overview') or f"No detailed description available for {breed}."
+            temperament = breed_info.get('temperament') or 'Information not available'
+            price_range = breed_info.get('price_range') or 'Price not available'
+            care_tips = breed_info.get('care_requirements') or 'Care information not available'
+
             pred_entry = {
                 'breed': breed,
                 'confidence': f"{conf:.1f}%",
                 'confidence_raw': float(conf),
-                'overview': breed_info.get('overview', None)
+                'overview': overview,
+                'temperament': temperament,
+                'price_range': price_range,
+                'care_tips': care_tips
             }
             predictions_list.append(pred_entry)
         
+        # Build top_prediction with fallbacks; include URL to uploaded image for frontend preview
+        top_key = breed_names[0].lower().replace(' ', '_')
+        top_info = BREED_INFO.get('breed_info', {}).get(top_key, {})
         result = {
             'success': True,
             'predictions': predictions_list,
             'top_prediction': {
                 'breed': breed_names[0],
                 'confidence': f"{confidences[0]:.1f}%",
-                'confidence_raw': float(confidences[0])
+                'confidence_raw': float(confidences[0]),
+                'overview': top_info.get('overview') or f"No detailed description available for {breed_names[0]}",
+                'temperament': top_info.get('temperament') or 'Information not available',
+                'price_range': top_info.get('price_range') or 'Price not available',
+                'care_tips': top_info.get('care_requirements') or 'Care information not available'
             }
         }
+
+        try:
+            # If we saved the uploaded image, include a URL for the frontend to show
+            if 'unique_name' in locals():
+                result['result_image_url'] = url_for('uploaded_file', filename=unique_name)
+        except Exception:
+            pass
         
         print(f"[PREDICT] Success! Top prediction: {breed_names[0]} ({confidences[0]:.1f}%)")
         return jsonify(result)
@@ -355,12 +441,171 @@ def predict():
         import traceback
         tb = traceback.format_exc()
         print(f"[PREDICT ERROR] Model not found:\n{tb}")
-        return jsonify({'error': f'Model loading failed: {str(e)}'}), 500
+        return jsonify({'success': False, 'error': f'Model loading failed: {str(e)}'}), 500
     except Exception as e:
         import traceback
         tb = traceback.format_exc()
         print(f"[PREDICT ERROR]: {str(e)}\n{tb}")
-        return jsonify({'error': f'Prediction failed: {str(e)}'}), 500
+        return jsonify({'success': False, 'error': f'Prediction failed: {str(e)}'}), 500
+
+
+@app.route('/predict', methods=['GET'])
+@login_required
+def predict_page():
+    # Simple page for uploading an image and showing results (uses same POST /predict endpoint)
+    return render_template('predict.html')
+
+
+@app.route('/chat', methods=['POST'])
+@login_required
+def chat():
+    """Simple chat endpoint. Accepts JSON `{'message': '...'} ` or multipart form with `message` and optional `image` file.
+    If an image is provided, we run the prediction and include the top prediction as context for the chatbot.
+    """
+    try:
+        # Accept JSON or form data
+        data = {}
+        if request.is_json:
+            data = request.get_json()
+        else:
+            data = request.form or {}
+
+        message = (data.get('message') or '').strip()
+        top_prediction = None
+
+        # If an image was uploaded, save it and run quick prediction to provide context to the chatbot
+        if 'image' in request.files:
+            file = request.files['image']
+            if file and file.filename:
+                filename = secure_filename(file.filename)
+                basename, ext = os.path.splitext(filename)
+                unique_name = f"{basename}_{int(time.time())}{ext}"
+                save_path = os.path.join(app.config['UPLOAD_FOLDER'], unique_name)
+                file.save(save_path)
+                try:
+                    img = Image.open(save_path).convert('RGB')
+                    loaded = get_or_load_model()
+                    preds = predict_image(loaded, img, top_k=3)
+                    if preds:
+                        top_prediction = {'breed': preds[0][0], 'confidence': float(preds[0][1])}
+                except Exception:
+                    top_prediction = None
+
+        # Get session ID for conversation history
+        session_id = session.get('username', 'default')
+        
+        # Generate chatbot response (uses OpenAI if OPENAI_API_KEY set, otherwise local fallback)
+        response_text = generate_chat_response(
+            message=message,
+            breed_info=BREED_INFO,
+            session_id=session_id,
+            top_prediction=top_prediction
+        )
+        add_notification("Message sent to dog assistant!", 'info')
+        return jsonify({'success': True, 'response': response_text, 'top_prediction': top_prediction})
+
+    except Exception as e:
+        import traceback
+        tb = traceback.format_exc()
+        print(f"[CHAT ERROR] {e}\n{tb}")
+        return jsonify({'success': False, 'error': str(e)}), 500
+
+
+@app.route('/chat_ui', methods=['GET'])
+@login_required
+def chat_ui():
+    """Render the chat UI page."""
+    return render_template('chat.html')
+
+
+@app.route('/profile')
+@login_required
+def profile():
+    username = session.get('username')
+    return render_template('profile.html', username=username, full_name=session.get('full_name'), email=session.get('email'))
+
+
+@app.route('/edit_profile', methods=['GET', 'POST'])
+@login_required
+def edit_profile():
+    username = session.get('username')
+    if request.method == 'POST':
+        full_name = request.form.get('full_name')
+        email = request.form.get('email')
+        # update in-memory mapping and session
+        if username:
+            USERS_INFO.setdefault(username, {})['full_name'] = full_name
+            USERS_INFO.setdefault(username, {})['email'] = email
+            session['full_name'] = full_name
+            session['email'] = email
+        return redirect(url_for('profile'))
+    return render_template('edit_profile.html', full_name=session.get('full_name'), email=session.get('email'))
+
+
+@app.route('/orders')
+@login_required
+def orders():
+    return render_template('orders.html')
+
+
+@app.route('/history')
+@login_required
+def history():
+    return render_template('history.html')
+
+
+@app.route('/cart')
+@login_required
+def cart():
+    cart_items = session.get('cart', [])
+    return render_template('cart.html', cart_items=cart_items)
+
+
+@app.route('/add_to_cart', methods=['POST'])
+@login_required
+def add_to_cart():
+    data = request.form or request.get_json() or {}
+    breed = data.get('breed')
+    price = data.get('price')
+    if not breed:
+        return jsonify({'success': False, 'message': 'Missing breed'}), 400
+    cart = session.get('cart', [])
+    cart.append({'breed': breed, 'price': price})
+    session['cart'] = cart
+    add_notification(f"Added {breed} to cart!", 'success')
+    return jsonify({'success': True, 'cart_count': len(cart)})
+
+
+@app.route('/remove_from_cart', methods=['POST'])
+@login_required
+def remove_from_cart():
+    data = request.form or request.get_json() or {}
+    breed = data.get('breed')
+    cart = session.get('cart', [])
+    new_cart = [item for item in cart if item.get('breed') != breed]
+    session['cart'] = new_cart
+    return jsonify({'success': True, 'cart_count': len(new_cart)})
+
+
+@app.route('/clear_cart', methods=['POST'])
+@login_required
+def clear_cart():
+    session['cart'] = []
+    return jsonify({'success': True})
+
+
+@app.route('/get_notifications')
+@login_required
+def get_notifications():
+    notifications = session.get('notifications', [])
+    return jsonify({'notifications': notifications})
+
+
+@app.route('/clear_notifications', methods=['POST'])
+@login_required
+def clear_notifications():
+    session['notifications'] = []
+    return jsonify({'success': True})
 
 
 @app.route('/model_info')
@@ -393,6 +638,70 @@ def model_info():
         error_msg = f"Failed to load model info: {str(e)}"
         print(f"[MODEL_INFO ERROR]: {error_msg}\n{tb}")
         return jsonify({'error': error_msg}), 500
+
+
+@app.route('/uploads/<path:filename>')
+def uploaded_file(filename):
+    """Serve uploaded files from the uploads directory."""
+    return send_from_directory(app.config['UPLOAD_FOLDER'], filename)
+
+
+@app.context_processor
+def inject_marketplace_items():
+    # Provide a small helper to access sample marketplace items in templates if needed
+    def get_marketplace_items(limit=12):
+        items = []
+        try:
+            info = BREED_INFO.get('breed_info', {})
+            for i, (k, v) in enumerate(info.items()):
+                if i >= limit: break
+                items.append({
+                    'breed': k.replace('_',' ').title(),
+                    'overview': v.get('overview',''),
+                    'price_range': v.get('price_range'),
+                    'price_display': v.get('price_range'),
+                    'image_url': v.get('image_url')
+                })
+        except Exception:
+            pass
+        return items
+    return dict(get_marketplace_items=get_marketplace_items)
+
+
+@app.route('/marketplace')
+def marketplace():
+    items = inject_marketplace_items()['get_marketplace_items'](limit=12)
+    return render_template('marketplace.html', items=items)
+
+
+@app.route('/about')
+def about():
+    return render_template('about.html')
+
+
+@app.route('/contact')
+def contact():
+    return render_template('contact.html')
+
+
+@app.route('/contact', methods=['POST'])
+@login_required
+def contact_submit():
+    try:
+        name = request.form.get('name')
+        email = request.form.get('email')
+        subject = request.form.get('subject')
+        message = request.form.get('message')
+
+        # Here you would typically send an email or save to database
+        # For now, we'll just log it and return success
+        print(f"[CONTACT] New message from {name} ({email}): {subject} - {message}")
+
+        return jsonify({'success': True, 'message': 'Thank you for your message! We\'ll get back to you soon.'})
+
+    except Exception as e:
+        print(f"[CONTACT ERROR]: {str(e)}")
+        return jsonify({'success': False, 'message': 'Failed to send message. Please try again.'}), 500
 
 
 if __name__ == '__main__':
