@@ -11,3 +11,4 @@ torchvision>=0.17.0
 tensorflow-cpu>=2.15.0
 openai>=1.0.0
 python-dotenv>=1.0.0
+gunicorn
