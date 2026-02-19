@@ -64,3 +64,6 @@ instance/
 *.sqlite
 *.sqlite3
 
+models/
+*.pth
+*.pt
