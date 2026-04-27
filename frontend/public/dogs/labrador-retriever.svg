@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 600" role="img" aria-labelledby="title desc">
+  <title id="title">Labrador Retriever Dummy Image</title>
+  <desc id="desc">Stylized labrador retriever illustration for marketplace card</desc>
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#a1c4fd"/>
+      <stop offset="100%" stop-color="#c2e9fb"/>
+    </linearGradient>
+  </defs>
+  <rect width="800" height="600" rx="40" fill="url(#bg)"/>
+  <circle cx="400" cy="320" r="160" fill="#e9d6b8" opacity="0.92"/>
+  <ellipse cx="330" cy="240" rx="52" ry="75" fill="#5f4a39" transform="rotate(-26 330 240)"/>
+  <ellipse cx="470" cy="240" rx="52" ry="75" fill="#5f4a39" transform="rotate(26 470 240)"/>
+  <circle cx="400" cy="330" r="120" fill="#6b5b4b"/>
+  <ellipse cx="360" cy="300" rx="28" ry="22" fill="#fff"/>
+  <ellipse cx="440" cy="300" rx="28" ry="22" fill="#fff"/>
+  <circle cx="360" cy="300" r="12" fill="#2f2f2f"/>
+  <circle cx="440" cy="300" r="12" fill="#2f2f2f"/>
+  <ellipse cx="400" cy="355" rx="20" ry="15" fill="#2f2f2f"/>
+  <path d="M350 390 Q400 420 450 390" fill="none" stroke="#3d3027" stroke-width="18" stroke-linecap="round"/>
+  <text x="50%" y="520" text-anchor="middle" font-size="38" fill="#334155" font-family="Arial, sans-serif" font-weight="700">Labrador Retriever</text>
+</svg>

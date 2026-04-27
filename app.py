@@ -9,6 +9,7 @@ from werkzeug.utils import secure_filename
 from functools import wraps
 from datetime import datetime
 import time
+from dotenv import load_dotenv
 
 from utils import (
     load_image,
@@ -24,6 +25,28 @@ from model_loader import (
 from gradcam_tf import gradcam_heatmap_keras
 from gradcam_torch import gradcam_heatmap_torch
 from chatbot import generate_chat_response
+from backend.models import (
+    add_cart_item,
+    append_chat_history,
+    clear_cart_items,
+    count_cart_items,
+    create_contact_submission,
+    create_user,
+    find_user_by_username,
+    find_user_by_username_or_email,
+    get_cart_count,
+    hash_password,
+    list_cart_items,
+    public_user_payload,
+    remove_cart_item,
+    update_user_profile,
+    verify_password,
+)
+from backend.database.init_db import init_database, seed_demo_users
+from backend.services.email_service import send_contact_email
+
+
+load_dotenv()
 
 def add_notification(message, type='info'):
     """Add a notification to the session"""
@@ -45,7 +68,7 @@ app.jinja_env.auto_reload = True
 app.config.update(
     MAX_CONTENT_LENGTH=10 * 1024 * 1024,  # 10MB max file size
     UPLOAD_FOLDER='uploads',
-    SECRET_KEY='your-secret-key-change-this-in-production-1234567890',
+    SECRET_KEY=os.getenv('SECRET_KEY', 'your-secret-key-change-this-in-production-1234567890'),
     SESSION_COOKIE_SECURE=True,  # Only send cookies over HTTPS in production
     SESSION_COOKIE_HTTPONLY=True,  # Protect cookies from JS access
     SESSION_COOKIE_SAMESITE='Lax',  # CSRF protection
@@ -93,6 +116,31 @@ def login_required(f):
         return f(*args, **kwargs)
     return decorated_function
 
+
+def get_request_data():
+    """Read JSON or form payloads for compatibility with API and HTML forms."""
+    return request.get_json(silent=True) or request.form or {}
+
+
+def build_user_payload(username):
+    """Return normalized user payload used by API responses."""
+    user = find_user_by_username(username)
+    if not user:
+        user_meta = USERS_INFO.get(username, {})
+        cart_count = len(session.get('cart', [])) if session.get('username') == username else user_meta.get('cart_count', 0)
+        return {
+            'username': username,
+            'email': user_meta.get('email') or f'{username}@pawfinder.test',
+            'full_name': user_meta.get('full_name') or username,
+            'cart_count': cart_count,
+        }
+
+    return public_user_payload(user, cart_count=count_cart_items(username))
+
+
+def wants_json_response():
+    return request.is_json or 'application/json' in (request.headers.get('Accept') or '')
+
 # Configure CORS properly
 CORS(app, supports_credentials=True)
 
@@ -106,7 +154,11 @@ def after_request(response):
             'http://localhost:5000',
             'http://127.0.0.1:5000',
             'http://localhost:3000',  # If using React dev server
-            'http://127.0.0.1:3000'
+            'http://127.0.0.1:3000',
+            'http://localhost:5173',  # Vite React dev server
+            'http://127.0.0.1:5173',
+            'http://localhost:4173',  # Vite preview
+            'http://127.0.0.1:4173'
         ]
         if origin in allowed_origins:
             response.headers.add('Access-Control-Allow-Origin', origin)
@@ -221,45 +273,56 @@ def index():
 @app.route('/login', methods=['GET', 'POST'])
 def login():
     if request.method == 'POST':
-        username = request.form.get('username')
-        password = request.form.get('password')
-        
-        if username in USERS and USERS[username] == password:
-            session['logged_in'] = True
-            session['username'] = username
-            # Also store some lightweight info in session for quick access
-            user_meta = USERS_INFO.get(username, {})
-            session['email'] = user_meta.get('email')
-            session['full_name'] = user_meta.get('full_name')
-            return jsonify({'success': True, 'message': 'Login successful', 'redirect': url_for('index')})
-        else:
+        data = get_request_data()
+        username = (data.get('username') or '').strip()
+        password = data.get('password')
+
+        user = find_user_by_username_or_email(username)
+        if not user or not verify_password(password or '', user.get('password_hash', '')):
             return jsonify({'success': False, 'message': 'Invalid username or password'}), 401
+
+        session['logged_in'] = True
+        session['username'] = user['username']
+        session['email'] = user.get('email')
+        session['full_name'] = user.get('full_name')
+        session['cart'] = []
+        payload = build_user_payload(user['username'])
+
+        if wants_json_response():
+            return jsonify(
+                {
+                    'success': True,
+                    'message': 'Login successful',
+                    'redirect': url_for('index'),
+                    'token': user['username'],
+                    'user': payload,
+                }
+            )
+
+        return redirect(url_for('index'))
     
     return render_template('login.html')
 
 
 @app.route('/register', methods=['POST'])
 def register():
-    username = request.form.get('username')
-    password = request.form.get('password')
-    email = request.form.get('email')
-    full_name = request.form.get('full_name')
+    data = get_request_data()
+    username = (data.get('username') or '').strip()
+    password = data.get('password')
+    email = (data.get('email') or '').strip().lower()
+    full_name = (data.get('full_name') or '').strip()
     
     if not username or not password:
         return jsonify({'success': False, 'message': 'Username and password are required'}), 400
-    
-    if username in USERS:
-        return jsonify({'success': False, 'message': 'Username already exists'}), 409
-    
-    # Add new user
-    USERS[username] = password
-    USERS_INFO[username] = {
-        'email': email or f'{username}@pawfinder.test',
-        'full_name': full_name or username,
-        'cart_count': 0
-    }
-    
-    return jsonify({'success': True, 'message': 'Account created successfully'})
+
+    user, error = create_user(username=username, email=email or f'{username}@pawfinder.test', password=password, full_name=full_name or username)
+    if error:
+        return jsonify({'success': False, 'message': error}), 409
+
+    if wants_json_response():
+        return jsonify({'success': True, 'message': 'Account created successfully', 'user': public_user_payload(user)})
+
+    return redirect(url_for('login'))
 
 
 @app.route('/logout')
@@ -267,7 +330,38 @@ def logout():
     session.pop('logged_in', None)
     session.pop('username', None)
     session.pop('notifications', None)
+    wants_json = (
+        request.headers.get('X-Requested-With') == 'XMLHttpRequest' or
+        'application/json' in (request.headers.get('Accept') or '')
+    )
+    if wants_json:
+        return jsonify({'success': True, 'message': 'Logged out'})
     return redirect(url_for('login'))
+
+
+@app.route('/me', methods=['GET', 'OPTIONS'])
+def me():
+    """Compatibility endpoint used by React AuthContext."""
+    if request.method == 'OPTIONS':
+        return '', 200
+
+    auth_header = request.headers.get('Authorization', '')
+    token = auth_header.replace('Bearer ', '', 1).strip() if auth_header.startswith('Bearer ') else ''
+
+    username = None
+    if token:
+        user = find_user_by_username(token)
+        if user:
+            username = token
+    elif session.get('logged_in') and session.get('username'):
+        user = find_user_by_username(session.get('username'))
+        if user:
+            username = session.get('username')
+
+    if not username:
+        return jsonify({'success': False, 'message': 'Unauthorized'}), 200
+
+    return jsonify({'success': True, 'user': build_user_payload(username)})
 
 
 @app.route('/test', methods=['GET', 'POST'])
@@ -284,9 +378,7 @@ def check_session():
     print(f"Username: {session.get('username', 'None')}")
     username = session.get('username', None)
     user_info = USERS_INFO.get(username, {}) if username else {}
-    # use session cart if available
-    cart = session.get('cart', [])
-    cart_count = len(cart)
+    cart_count = count_cart_items(username) if username else len(session.get('cart', []))
     return jsonify({
         'logged_in': session.get('logged_in', False),
         'username': username,
@@ -501,6 +593,8 @@ def chat():
             session_id=session_id,
             top_prediction=top_prediction
         )
+        if session_id and session_id != 'default':
+            append_chat_history(session_id, message, response_text)
         add_notification("Message sent to dog assistant!", 'info')
         return jsonify({'success': True, 'response': response_text, 'top_prediction': top_prediction})
 
@@ -522,7 +616,8 @@ def chat_ui():
 @login_required
 def profile():
     username = session.get('username')
-    return render_template('profile.html', username=username, full_name=session.get('full_name'), email=session.get('email'))
+    user = find_user_by_username(username) if username else None
+    return render_template('profile.html', username=username, full_name=(user or {}).get('full_name') or session.get('full_name'), email=(user or {}).get('email') or session.get('email'))
 
 
 @app.route('/edit_profile', methods=['GET', 'POST'])
@@ -532,14 +627,14 @@ def edit_profile():
     if request.method == 'POST':
         full_name = request.form.get('full_name')
         email = request.form.get('email')
-        # update in-memory mapping and session
         if username:
-            USERS_INFO.setdefault(username, {})['full_name'] = full_name
-            USERS_INFO.setdefault(username, {})['email'] = email
-            session['full_name'] = full_name
-            session['email'] = email
+            updated = update_user_profile(username, full_name=full_name, email=email)
+            if updated:
+                session['full_name'] = updated.get('full_name')
+                session['email'] = updated.get('email')
         return redirect(url_for('profile'))
-    return render_template('edit_profile.html', full_name=session.get('full_name'), email=session.get('email'))
+    user = find_user_by_username(username) if username else None
+    return render_template('edit_profile.html', full_name=(user or {}).get('full_name') or session.get('full_name'), email=(user or {}).get('email') or session.get('email'))
 
 
 @app.route('/orders')
@@ -557,7 +652,10 @@ def history():
 @app.route('/cart')
 @login_required
 def cart():
-    cart_items = session.get('cart', [])
+    username = session.get('username')
+    cart_items = []
+    if username:
+        cart_items = [{k: v for k, v in item.items() if k != '_id'} for item in list_cart_items(username)]
     return render_template('cart.html', cart_items=cart_items)
 
 
@@ -569,11 +667,17 @@ def add_to_cart():
     price = data.get('price')
     if not breed:
         return jsonify({'success': False, 'message': 'Missing breed'}), 400
-    cart = session.get('cart', [])
-    cart.append({'breed': breed, 'price': price})
-    session['cart'] = cart
+    username = session.get('username')
+    if username:
+        add_cart_item(username, breed, price)
+        cart_count = count_cart_items(username)
+    else:
+        cart = session.get('cart', [])
+        cart.append({'breed': breed, 'price': price})
+        session['cart'] = cart
+        cart_count = len(cart)
     add_notification(f"Added {breed} to cart!", 'success')
-    return jsonify({'success': True, 'cart_count': len(cart)})
+    return jsonify({'success': True, 'cart_count': cart_count})
 
 
 @app.route('/remove_from_cart', methods=['POST'])
@@ -581,15 +685,24 @@ def add_to_cart():
 def remove_from_cart():
     data = request.form or request.get_json() or {}
     breed = data.get('breed')
-    cart = session.get('cart', [])
-    new_cart = [item for item in cart if item.get('breed') != breed]
-    session['cart'] = new_cart
-    return jsonify({'success': True, 'cart_count': len(new_cart)})
+    username = session.get('username')
+    if username:
+        remove_cart_item(username, breed)
+        cart_count = count_cart_items(username)
+    else:
+        cart = session.get('cart', [])
+        new_cart = [item for item in cart if item.get('breed') != breed]
+        session['cart'] = new_cart
+        cart_count = len(new_cart)
+    return jsonify({'success': True, 'cart_count': cart_count})
 
 
 @app.route('/clear_cart', methods=['POST'])
 @login_required
 def clear_cart():
+    username = session.get('username')
+    if username:
+        clear_cart_items(username)
     session['cart'] = []
     return jsonify({'success': True})
 
@@ -674,6 +787,57 @@ def marketplace():
     return render_template('marketplace.html', items=items)
 
 
+@app.route('/marketplace_items')
+def marketplace_items():
+    """Return marketplace cards as JSON for React frontend."""
+    items = inject_marketplace_items()['get_marketplace_items'](limit=12)
+    return jsonify({'success': True, 'items': items})
+
+
+@app.route('/api/cart', methods=['GET'])
+@login_required
+def api_cart():
+    """Return cart items and count for React frontend."""
+    username = session.get('username')
+    if username:
+        cart_items = [{k: v for k, v in item.items() if k != '_id'} for item in list_cart_items(username)]
+        return jsonify({'success': True, 'items': cart_items, 'cart_count': len(cart_items)})
+    cart_items = session.get('cart', [])
+    return jsonify({'success': True, 'items': cart_items, 'cart_count': len(cart_items)})
+
+
+@app.route('/api/profile', methods=['GET'])
+@login_required
+def api_profile_get():
+    """Return current profile information for React frontend."""
+    username = session.get('username')
+    user = find_user_by_username(username) if username else None
+    return jsonify({
+        'success': True,
+        'username': username,
+        'full_name': (user or {}).get('full_name') or session.get('full_name'),
+        'email': (user or {}).get('email') or session.get('email')
+    })
+
+
+@app.route('/api/profile', methods=['POST'])
+@login_required
+def api_profile_update():
+    """Update profile information from JSON or form payload."""
+    username = session.get('username')
+    data = request.form or request.get_json() or {}
+    full_name = data.get('full_name')
+    email = data.get('email')
+
+    if username:
+        updated = update_user_profile(username, full_name=full_name, email=email)
+        if updated:
+            session['full_name'] = updated.get('full_name')
+            session['email'] = updated.get('email')
+
+    return jsonify({'success': True, 'message': 'Profile updated successfully'})
+
+
 @app.route('/about')
 def about():
     return render_template('about.html')
@@ -685,19 +849,30 @@ def contact():
 
 
 @app.route('/contact', methods=['POST'])
-@login_required
 def contact_submit():
     try:
-        name = request.form.get('name')
-        email = request.form.get('email')
-        subject = request.form.get('subject')
-        message = request.form.get('message')
+        data = request.form or request.get_json(silent=True) or {}
+        name = (data.get('name') or '').strip()
+        email = (data.get('email') or '').strip()
+        subject = (data.get('subject') or '').strip()
+        message = (data.get('message') or '').strip()
 
-        # Here you would typically send an email or save to database
-        # For now, we'll just log it and return success
-        print(f"[CONTACT] New message from {name} ({email}): {subject} - {message}")
+        if not name or not email or not subject or not message:
+            return jsonify({'success': False, 'message': 'All fields are required.'}), 400
 
-        return jsonify({'success': True, 'message': 'Thank you for your message! We\'ll get back to you soon.'})
+        saved = create_contact_submission(name, email, subject, message)
+        email_sent, email_error = send_contact_email(name, email, subject, message, saved.get('timestamp'))
+
+        response = {
+            'success': True,
+            'saved': True,
+            'email_sent': email_sent,
+            'message': 'Thank you for your message! We\'ll get back to you soon.'
+        }
+        if not email_sent:
+            response['warning'] = email_error or 'Contact saved, but email could not be sent.'
+
+        return jsonify(response), 201 if email_sent else 200
 
     except Exception as e:
         print(f"[CONTACT ERROR]: {str(e)}")
@@ -706,6 +881,13 @@ def contact_submit():
 
 if __name__ == '__main__':
     print("Starting Flask server...")
+
+    try:
+        init_database()
+        seed_demo_users()
+        print("✅ MongoDB collections initialized and demo users seeded")
+    except Exception as exc:
+        print(f"⚠️  MongoDB initialization skipped or failed: {exc}")
     
     # Preload model on startup to catch any errors early
     print("\n" + "="*50)

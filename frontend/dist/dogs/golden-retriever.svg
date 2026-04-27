@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 600" role="img" aria-labelledby="title desc">
+  <title id="title">Golden Retriever Dummy Image</title>
+  <desc id="desc">Stylized golden retriever illustration for marketplace card</desc>
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#f6d365"/>
+      <stop offset="100%" stop-color="#fda085"/>
+    </linearGradient>
+  </defs>
+  <rect width="800" height="600" rx="40" fill="url(#bg)"/>
+  <circle cx="400" cy="320" r="160" fill="#fff4d6" opacity="0.92"/>
+  <ellipse cx="330" cy="240" rx="54" ry="78" fill="#d59b3a" transform="rotate(-25 330 240)"/>
+  <ellipse cx="470" cy="240" rx="54" ry="78" fill="#d59b3a" transform="rotate(25 470 240)"/>
+  <circle cx="400" cy="330" r="120" fill="#f0b44c"/>
+  <ellipse cx="360" cy="300" rx="30" ry="24" fill="#fff"/>
+  <ellipse cx="440" cy="300" rx="30" ry="24" fill="#fff"/>
+  <circle cx="360" cy="300" r="12" fill="#2f2f2f"/>
+  <circle cx="440" cy="300" r="12" fill="#2f2f2f"/>
+  <ellipse cx="400" cy="355" rx="22" ry="16" fill="#2f2f2f"/>
+  <path d="M345 390 Q400 430 455 390" fill="none" stroke="#8b5a2b" stroke-width="18" stroke-linecap="round"/>
+  <text x="50%" y="520" text-anchor="middle" font-size="38" fill="#7c4a1a" font-family="Arial, sans-serif" font-weight="700">Golden Retriever</text>
+</svg>

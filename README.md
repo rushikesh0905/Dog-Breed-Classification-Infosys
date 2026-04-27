@@ -139,5 +139,19 @@ Dockerfile            # Docker configuration
 models/               # Put your model and labels here
 ```
 
+MongoDB + email setup
+
+1. Copy [.env.example](.env.example) to `.env` in the project root.
+2. Set `MONGO_URI` and `MONGO_DB_NAME` for your MongoDB server.
+3. Set `EMAIL_USER` to your Gmail address.
+4. Set `EMAIL_PASS` to a Gmail App Password.
+5. Set `ADMIN_EMAIL=rrushikeshargade@gmail.com`.
+6. Start the backend with the project venv Python, not the system Python.
+7. Test login, register, cart, chat, profile, and contact.
+
+Gmail App Password
+
+Use Gmail 2-step verification, then generate an App Password for SMTP. Do not use your normal Gmail password in `.env`.
+
 LICENSE
 This project is provided as-is for local testing and education.

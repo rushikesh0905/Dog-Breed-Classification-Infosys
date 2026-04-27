@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 600" role="img" aria-labelledby="title desc">
+  <title id="title">Pomeranian Dummy Image</title>
+  <desc id="desc">Stylized pomeranian illustration for marketplace card</desc>
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#ff9a9e"/>
+      <stop offset="100%" stop-color="#fecfef"/>
+    </linearGradient>
+  </defs>
+  <rect width="800" height="600" rx="40" fill="url(#bg)"/>
+  <circle cx="400" cy="320" r="160" fill="#fff1e8" opacity="0.95"/>
+  <path d="M400 155 L445 225 L525 210 L510 285 L575 340 L495 360 L470 435 L400 395 L330 435 L305 360 L225 340 L290 285 L275 210 L355 225 Z" fill="#d67d2f" opacity="0.95"/>
+  <circle cx="400" cy="320" r="108" fill="#f2a24a"/>
+  <ellipse cx="360" cy="300" rx="28" ry="22" fill="#fff"/>
+  <ellipse cx="440" cy="300" rx="28" ry="22" fill="#fff"/>
+  <circle cx="360" cy="300" r="11" fill="#2f2f2f"/>
+  <circle cx="440" cy="300" r="11" fill="#2f2f2f"/>
+  <ellipse cx="400" cy="355" rx="18" ry="14" fill="#2f2f2f"/>
+  <path d="M350 388 Q400 410 450 388" fill="none" stroke="#7c4a1a" stroke-width="15" stroke-linecap="round"/>
+  <text x="50%" y="520" text-anchor="middle" font-size="40" fill="#8b3f22" font-family="Arial, sans-serif" font-weight="700">Pomeranian</text>
+</svg>
